@@ -1,0 +1,221 @@
+import { useEffect, useRef, useState } from 'react'
+import { Lock, RotateCcw, Settings2, X } from 'lucide-react'
+import {
+  DEFAULT_SHORTCUTS,
+  FIXED_SHORTCUTS,
+  SHORTCUT_ACTIONS,
+  comboFromEvent,
+  formatCombo,
+  validateCombo,
+} from '../lib/shortcuts'
+
+
+function Kbd({ children, className = '' }) {
+  return (
+    <kbd
+      className={`inline-flex min-w-[38px] items-center justify-center rounded-md border border-white/15 bg-white/[0.06] px-2 py-[5px] font-mono text-[11.5px] leading-none text-white/85 ${className}`}
+    >
+      {children}
+    </kbd>
+  )
+}
+
+export default function Settings({ open, onClose, shortcuts, onChange, persistNote, vaultRoot, onChooseVault }) {
+  const [recording, setRecording] = useState(null)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const panel = useRef(null)
+
+  useEffect(() => {
+    if (!open) {
+      setRecording(null)
+      setError('')
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!saved) return
+    const id = window.setTimeout(() => setSaved(false), 1400)
+    return () => window.clearTimeout(id)
+  }, [saved])
+
+  useEffect(() => {
+    if (open) panel.current?.focus()
+  }, [open])
+
+  if (!open) return null
+
+  const commit = (actionId, combo) => {
+    const issue = validateCombo(actionId, combo, shortcuts)
+    if (issue) {
+      setError(issue)
+      return
+    }
+    onChange({ ...shortcuts, [actionId]: combo })
+    setRecording(null)
+    setError('')
+    setSaved(true)
+  }
+
+  const reset = () => {
+    onChange({ ...DEFAULT_SHORTCUTS })
+    setRecording(null)
+    setError('')
+    setSaved(true)
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[75] flex items-start justify-center bg-black/55 px-6 py-[6vh] backdrop-blur-[3px]"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Configuración"
+        className="animate-pop flex max-h-[88vh] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#121316]/95 shadow-2xl shadow-black/60 outline-none backdrop-blur-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Settings2 size={16} className="text-accent" />
+            <div>
+              <h2 className="font-display text-[14px] font-bold tracking-wide">Configuración</h2>
+              <p className="text-[11px] text-white/45">Vault y atajos</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Cerrar configuración"
+            className="grid h-8 w-8 place-items-center rounded-lg text-white/55 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="text-[12px] text-white/85">Carpeta del vault</p>
+              <p
+                className="truncate font-mono text-[10.5px] text-white/40"
+                title={vaultRoot?.root || ''}
+              >
+                {vaultRoot?.root || 'sin configurar'}
+              </p>
+            </div>
+            <button
+              onClick={onChooseVault}
+              className="shrink-0 rounded-lg border border-white/12 px-2.5 py-1.5 text-[11px] text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white"
+            >
+              Cambiar
+            </button>
+          </div>
+
+          <div className="mb-3 flex items-baseline justify-between">
+            <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/40">
+              Editables
+            </h3>
+            <button
+              onClick={reset}
+              className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] text-white/50 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
+              <RotateCcw size={11} />
+              Restablecer
+            </button>
+          </div>
+
+          <ul className="flex flex-col gap-1">
+            {SHORTCUT_ACTIONS.map((action) => {
+              const active = recording === action.id
+              return (
+                <li
+                  key={action.id}
+                  className="flex items-center justify-between gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-white/[0.04]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[12.5px] text-white/90">{action.label}</p>
+                    <p className="text-[10.5px] text-white/40">{action.where}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setRecording(active ? null : action.id)
+                      setError('')
+                    }}
+                    onBlur={() => setRecording((id) => (id === action.id ? null : id))}
+                    onKeyDown={(e) => {
+                      if (!active) return
+                      e.preventDefault()
+                      e.stopPropagation()
+                      if (e.key === 'Escape') {
+                        setRecording(null)
+                        setError('')
+                        return
+                      }
+                      const combo = comboFromEvent(e)
+                      if (!combo) return
+                      commit(action.id, combo)
+                    }}
+                    aria-label={`Cambiar el atajo de ${action.label}`}
+                    title={active ? 'Pulsa la combinación; Esc cancela' : 'Clic para cambiar'}
+                    className={`shrink-0 rounded-lg transition-colors ${
+                      active
+                        ? 'ring-1 ring-accent/70'
+                        : 'hover:brightness-110 focus-visible:ring-1 focus-visible:ring-accent/60'
+                    }`}
+                  >
+                    {active ? (
+                      <span className="inline-flex min-w-[92px] items-center justify-center rounded-md border border-accent/50 bg-accent/10 px-2 py-[5px] text-[11px] font-semibold text-accent">
+                        Pulsa una tecla…
+                      </span>
+                    ) : (
+                      <Kbd>{formatCombo(shortcuts[action.id])}</Kbd>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+
+          <p className="mt-2 min-h-[16px] px-3 text-[11px] text-red-300/90">{error}</p>
+
+          <h3 className="mb-2 mt-4 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/40">
+            Fijos
+          </h3>
+          <ul className="flex flex-col gap-0.5">
+            {FIXED_SHORTCUTS.map((item) => (
+              <li
+                key={item.label}
+                className="flex items-center justify-between gap-4 rounded-xl px-3 py-2 text-white/55"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <Lock size={10} className="shrink-0 text-white/25" />
+                  <div className="min-w-0">
+                    <p className="truncate text-[12px]">{item.label}</p>
+                    <p className="text-[10.5px] text-white/30">{item.where}</p>
+                  </div>
+                </div>
+                <Kbd className="opacity-70">
+                  {Array.isArray(item.keys)
+                    ? item.keys.map(formatCombo).join(' / ')
+                    : formatCombo(item.keys)}
+                </Kbd>
+              </li>
+            ))}
+          </ul>
+
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] px-5 py-3 text-[10.5px] text-white/35">
+          <span>{persistNote}</span>
+          <span
+            className={`text-accent transition-opacity duration-300 ${saved ? 'opacity-100' : 'opacity-0'}`}
+          >
+            Guardado
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,39 @@
+const { contextBridge, ipcRenderer, shell } = require('electron')
+
+// Puente seguro entre la interfaz y el vault. Nada de fs en el renderer.
+const vault = {
+  root: () => ipcRenderer.invoke('vault:root'),
+  overview: (sections) => ipcRenderer.invoke('vault:overview', sections),
+  list: (rel, deep) => ipcRenderer.invoke('vault:list', rel, deep),
+  note: (rel) => ipcRenderer.invoke('vault:note', rel),
+  search: (q) => ipcRenderer.invoke('vault:search', q),
+  tasks: () => ipcRenderer.invoke('vault:tasks'),
+  addTask: (task) => ipcRenderer.invoke('vault:add-task', task),
+  toggleTask: (line, done, expect) => ipcRenderer.invoke('vault:toggle-task', line, done, expect),
+  updateTask: (line, patch) => ipcRenderer.invoke('vault:update-task', line, patch),
+  inbox: () => ipcRenderer.invoke('vault:inbox'),
+  covers: () => ipcRenderer.invoke('vault:covers'),
+  assets: () => ipcRenderer.invoke('vault:assets'),
+  save: (rel, content) => ipcRenderer.invoke('vault:save', rel, content),
+  plantuml: (source) => ipcRenderer.invoke('vault:plantuml', source),
+  open: (rel) => ipcRenderer.invoke('vault:open', rel),
+  reveal: (rel) => ipcRenderer.invoke('vault:reveal', rel),
+  refresh: () => ipcRenderer.invoke('vault:refresh'),
+  chooseVault: () => ipcRenderer.invoke('vault:choose'),
+  assetUrl: (rel) => `vault://asset/${String(rel).split('/').map(encodeURIComponent).join('/')}`,
+  onChange: (callback) => {
+    const handler = (_event, filename) => callback(filename)
+    ipcRenderer.on('vault:changed', handler)
+    return () => ipcRenderer.removeListener('vault:changed', handler)
+  },
+  openExternal: (url) => shell.openExternal(url),
+}
+
+contextBridge.exposeInMainWorld('aether', {
+  platform: process.platform,
+  vault,
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    setShortcuts: (shortcuts) => ipcRenderer.invoke('settings:set-shortcuts', shortcuts),
+  },
+})

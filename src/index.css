@@ -1,0 +1,838 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --color-accent: #f2b596;
+  --color-accent-soft: #f8d3bd;
+  --color-ink: #2a1a12;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #f3efe9;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(242, 181, 150, 0.28);
+  color: #fff;
+}
+
+@layer base {
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 1px solid rgba(242, 181, 150, 0.5);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .glass {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.062), rgba(255, 255, 255, 0.032));
+    border: 1px solid rgba(255, 255, 255, 0.095);
+    backdrop-filter: blur(18px) saturate(1.25);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+  }
+
+  /* Superficie de lectura: opaca para que el color de la sección no lave el texto. */
+  .note-panel {
+    background: linear-gradient(180deg, rgba(13, 16, 20, 0.91), rgba(9, 11, 14, 0.94));
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    backdrop-filter: blur(26px) saturate(1.1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 18px 40px -24px rgba(0, 0, 0, 0.85);
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Animaciones                                                       */
+/* ---------------------------------------------------------------- */
+
+@keyframes drift {
+  from {
+    transform: scale(1.025) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.11) translate3d(-1.4%, -1.2%, 0);
+  }
+}
+
+.animate-drift {
+  animation: drift 38s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-pop {
+  animation: pop 0.16s ease-out;
+}
+
+@keyframes toast {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-toast {
+  animation: toast 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift,
+  .animate-pop,
+  .animate-toast {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------- */
+/* Notas Markdown                                                    */
+/* ---------------------------------------------------------------- */
+
+.md-body {
+  color: rgba(243, 239, 233, 0.8);
+  font-size: 13.2px;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.md-body > *:first-child {
+  margin-top: 0 !important;
+}
+
+.md-body > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+  font-family: var(--font-display);
+  color: #fbf7f1;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin: 1.45em 0 0.55em;
+}
+
+.md-body h1 {
+  font-size: 1.72em;
+}
+
+.md-body h2 {
+  font-size: 1.34em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.md-body h3 {
+  font-size: 1.12em;
+}
+
+.md-body h4 {
+  font-size: 1em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.md-body p {
+  margin: 0.65em 0;
+}
+
+.md-body strong {
+  color: #fffaf5;
+  font-weight: 650;
+}
+
+.md-body em {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.md-body a {
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.md-body a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.md-body ul,
+.md-body ol {
+  margin: 0.55em 0;
+  padding-left: 1.35em;
+}
+
+.md-body li {
+  margin: 0.22em 0;
+}
+
+.md-body ul > li {
+  list-style: disc;
+}
+
+.md-body ol > li {
+  list-style: decimal;
+}
+
+.md-body li::marker {
+  color: rgba(242, 181, 150, 0.5);
+}
+
+.md-body li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.2em;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+}
+
+.md-body input[type="checkbox"] {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 4px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+  flex: none;
+}
+
+.md-body input[type="checkbox"]:checked {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%232a1a12' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.4 3.4L13 5'/%3E%3C/svg%3E");
+  background-size: 100%;
+}
+
+.md-body blockquote {
+  margin: 0.9em 0;
+  padding: 0.55em 1em;
+  border-left: 2px solid rgba(242, 181, 150, 0.42);
+  border-radius: 0 10px 10px 0;
+  background: rgba(255, 255, 255, 0.035);
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.md-body blockquote p {
+  margin: 0.3em 0;
+}
+
+.md-body hr {
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  margin: 1.6em 0;
+}
+
+.md-body code {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.075);
+  color: rgba(248, 211, 189, 0.95);
+}
+
+.md-body pre {
+  margin: 0.9em 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  background: rgba(7, 8, 10, 0.72);
+  overflow-x: auto;
+  font-size: 11.5px;
+  line-height: 1.62;
+}
+
+.md-body pre code {
+  padding: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: inherit;
+}
+
+.md-body table {
+  width: 100%;
+  margin: 0.9em 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.md-body th {
+  text-align: left;
+  font-weight: 650;
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.055);
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.md-body td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  vertical-align: top;
+}
+
+.md-body tr:hover td {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.md-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 0.7em 0;
+  display: block;
+}
+
+.md-body video {
+  max-width: 100%;
+  border-radius: 12px;
+  margin: 0.7em 0;
+}
+
+.md-body .md-missing {
+  min-height: 48px;
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  padding: 12px;
+}
+
+.md-body mark {
+  background: rgba(242, 181, 150, 0.22);
+  color: #fbe7da;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.md-body kbd {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.84em;
+}
+
+/* Enlaces internos del vault */
+.md-wikilink {
+  color: var(--color-accent) !important;
+  border-bottom: 1px dotted rgba(242, 181, 150, 0.45);
+  cursor: pointer;
+}
+
+.md-wikilink[data-missing="1"] {
+  color: rgba(255, 255, 255, 0.5) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.22);
+}
+
+.md-embed-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(242, 181, 150, 0.25);
+  background: rgba(242, 181, 150, 0.08);
+  color: var(--color-accent);
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+/* Columnas de Obsidian (col / col-md) */
+.md-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.7em;
+  margin: 0.9em 0;
+}
+
+.md-col {
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .md-cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Callouts */
+.md-callout {
+  margin: 0.9em 0;
+  padding: 0.7em 1em 0.75em;
+  border-left: 2px solid rgba(242, 181, 150, 0.5);
+  border-radius: 0 12px 12px 0;
+  background: rgba(242, 181, 150, 0.06);
+}
+
+.md-callout-title {
+  margin: 0 0 0.25em !important;
+  font-family: var(--font-display);
+  font-weight: 750;
+  font-size: 0.95em;
+  color: #fbe7da;
+}
+
+.md-callout-warning,
+.md-callout-important,
+.md-callout-danger,
+.md-callout-failure,
+.md-callout-bug {
+  border-left-color: rgba(240, 168, 106, 0.7);
+  background: rgba(240, 168, 106, 0.07);
+}
+
+.md-callout-warning .md-callout-title,
+.md-callout-important .md-callout-title,
+.md-callout-danger .md-callout-title {
+  color: #f7c79d;
+}
+
+.md-callout-tip,
+.md-callout-success,
+.md-callout-check {
+  border-left-color: rgba(127, 216, 168, 0.65);
+  background: rgba(127, 216, 168, 0.06);
+}
+
+.md-callout-tip .md-callout-title,
+.md-callout-success .md-callout-title {
+  color: #b7e8cd;
+}
+
+.md-callout-question,
+.md-callout-info,
+.md-callout-note {
+  border-left-color: rgba(138, 192, 240, 0.55);
+  background: rgba(138, 192, 240, 0.055);
+}
+
+.md-callout-question .md-callout-title,
+.md-callout-info .md-callout-title {
+  color: #c3ddf6;
+}
+
+/* ---------------------------------------------------------------- */
+/* Notas Cornell (cssclasses: cornell-note)                          */
+/* Reproduce la lectura del plugin Cornell Notes Pro: título centrado,*/
+/* cue a la izquierda y notas a la derecha con una línea divisoria.  */
+/* ---------------------------------------------------------------- */
+
+.md-body.cornell-note {
+  --cornell-cue-width: clamp(130px, 24%, 200px);
+  --cornell-cue-gap: 20px;
+  --cornell-line: 1px solid rgba(211, 211, 211, 0.5);
+  --cornell-page-gap: 6em;
+  --cornell-title-gap: 1.5em;
+  display: grid;
+  grid-template-columns: var(--cornell-cue-width) var(--cornell-cue-gap) minmax(0, 1fr);
+  align-items: start;
+  align-content: start;
+  column-gap: 0;
+  row-gap: 0;
+}
+
+.md-body.cornell-note > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* El plugin de Obsidian envuelve cada bloque en un contenedor y pinta ahí la
+   línea: así los márgenes del contenido quedan dentro y la raya no se corta. */
+.md-body.cornell-note .cornell-slot {
+  min-width: 0;
+}
+
+.md-body.cornell-note
+  :is(
+    [data-cornell-slot="title"],
+    [data-cornell-slot="cue"],
+    [data-cornell-slot="summary"]
+  )
+  .md-callout {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+
+/* Cue: columna izquierda, texto normal en cursiva. */
+.md-body.cornell-note > [data-cornell-slot="cue"] {
+  grid-column: 1;
+  align-self: start;
+  width: 100%;
+  max-width: 100%;
+}
+
+.md-body.cornell-note .md-callout-cue .md-callout-title {
+  display: block;
+  margin: 0 !important;
+  padding: 0 8px 0 0;
+  font-family: var(--font-sans);
+  font-size: 13.2px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.72;
+  color: rgba(243, 239, 233, 0.9);
+}
+
+.md-body.cornell-note .md-callout-cue p,
+.md-body.cornell-note .md-callout-cue ul,
+.md-body.cornell-note .md-callout-cue ol {
+  margin: 0;
+  padding-right: 8px;
+  font-style: italic;
+}
+
+.md-body.cornell-note .md-callout-cue li {
+  margin: 0.12em 0;
+}
+
+/* Cuerpo: columna derecha y línea divisoria continua. */
+.md-body.cornell-note > [data-cornell-slot="body"] {
+  display: flow-root;
+  grid-column: 3;
+  align-self: stretch;
+  margin: 0;
+  padding-left: 15px;
+  border-left: var(--cornell-line);
+}
+
+.md-body.cornell-note > [data-cornell-slot="body"][data-cornell-notes-end] {
+  margin-bottom: var(--cornell-cue-gap);
+}
+
+/* Encabezados dentro de las notas. */
+.md-body.cornell-note > [data-cornell-slot="heading"] {
+  display: flow-root;
+  grid-column: 3;
+  margin: 0;
+}
+
+.md-body.cornell-note > [data-cornell-slot="heading"][data-cornell-in-region] {
+  align-self: stretch;
+  padding-left: 15px;
+  border-left: var(--cornell-line);
+}
+
+.md-body.cornell-note > [data-cornell-slot="heading"][data-cornell-notes-end] {
+  margin-bottom: var(--cornell-cue-gap);
+}
+
+/* Título de página: centrado, monoespaciado e iluminado como en Obsidian. */
+.md-body.cornell-note > [data-cornell-slot="title"] {
+  margin-bottom: var(--cornell-title-gap);
+}
+
+.md-body.cornell-note > [data-cornell-slot="title"][data-cornell-page-break] {
+  margin-top: var(--cornell-page-gap) !important;
+}
+
+.md-body.cornell-note > [data-cornell-slot="title"] .md-callout-title {
+  display: block;
+  margin: 0 !important;
+  padding: 0;
+  text-align: center;
+  font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: clamp(26px, 2.8vw, 36px);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: 0.025em;
+  color: var(--cornell-accent, #f2b596);
+  text-shadow:
+    0 0 6px color-mix(in srgb, var(--cornell-accent, #f2b596) 90%, transparent),
+    0 0 20px color-mix(in srgb, var(--cornell-accent, #f2b596) 55%, transparent),
+    0 0 45px color-mix(in srgb, var(--cornell-accent, #f2b596) 25%, transparent);
+}
+
+/* H2 = *texto* */
+.md-body.cornell-note > [data-cornell-slot="title"] .md-callout-title:has(em) {
+  font-size: clamp(22px, 2.3vw, 29px);
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 0 5px color-mix(in srgb, var(--cornell-accent, #f2b596) 70%, transparent),
+    0 0 16px color-mix(in srgb, var(--cornell-accent, #f2b596) 35%, transparent);
+}
+
+/* H3 = **texto** */
+.md-body.cornell-note > [data-cornell-slot="title"] .md-callout-title:has(strong) {
+  font-size: clamp(19px, 1.85vw, 23px);
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  color: color-mix(in srgb, var(--cornell-accent, #f2b596) 80%, #f3efe9);
+  text-shadow:
+    0 0 4px color-mix(in srgb, var(--cornell-accent, #f2b596) 50%, transparent),
+    0 0 12px color-mix(in srgb, var(--cornell-accent, #f2b596) 20%, transparent);
+}
+
+/* H4 = `texto` */
+.md-body.cornell-note > [data-cornell-slot="title"] .md-callout-title:has(code) {
+  font-size: clamp(16px, 1.55vw, 18px);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--cornell-accent, #f2b596) 65%, #f3efe9);
+  text-shadow: none;
+}
+
+/* La escala la decide el título; strong, em y code no cambian el estilo. */
+.md-body.cornell-note > [data-cornell-slot="title"] .md-callout-title :is(strong, em, code) {
+  font-family: inherit;
+  font-size: inherit;
+  font-style: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* Resumen: banda a todo el ancho con la raya superior clásica. */
+.md-body.cornell-note > [data-cornell-slot="summary"] {
+  display: flow-root;
+  margin-top: var(--cornell-cue-gap);
+  padding-top: var(--cornell-cue-gap);
+  border-top: var(--cornell-line);
+}
+
+.md-body.cornell-note .md-callout-summary .md-callout-title {
+  display: block;
+  margin: 0 0 0.35em !important;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 1.1em;
+  font-weight: 700;
+  color: #fbf7f1;
+}
+
+/* En ventanas estrechas, la columna de pistas se reduce antes de romper. */
+@media (max-width: 1050px) {
+  .md-body.cornell-note {
+    --cornell-cue-width: clamp(110px, 22%, 160px);
+    --cornell-cue-gap: 14px;
+    --cornell-page-gap: 4.5em;
+  }
+}
+
+/* Bloques que Obsidian renderiza y Aether solo anuncia */
+.md-block {
+  margin: 0.9em 0;
+  border: 1px dashed rgba(255, 255, 255, 0.13);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 10px 14px;
+}
+
+.md-block-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(242, 181, 150, 0.7);
+  margin-bottom: 6px;
+}
+
+.md-block pre {
+  margin: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  max-height: 220px;
+}
+
+/* ---------------------------------------------------------------- */
+/* Fórmulas (KaTeX)                                                  */
+/* ---------------------------------------------------------------- */
+
+.md-math {
+  font-size: 1.02em;
+}
+
+.md-math-display {
+  display: block;
+  margin: 1em 0;
+  padding: 2px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.md-math-error {
+  color: #f0a9a9;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.9em;
+}
+
+.md-body .katex {
+  color: inherit;
+}
+
+.md-body .katex-display {
+  margin: 0;
+}
+
+.md-body .katex-display > .katex {
+  white-space: normal;
+}
+
+/* ---------------------------------------------------------------- */
+/* Diagramas (TikZ y PlantUML)                                       */
+/* ---------------------------------------------------------------- */
+
+.md-diagram {
+  margin: 1em 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  overflow-x: auto;
+}
+
+.md-diagram-label {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(242, 181, 150, 0.65);
+  margin-bottom: 8px;
+}
+
+.md-diagram[data-diagram-state="rendering"] .md-diagram-label::after {
+  content: " · renderizando…";
+  color: rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-weight: 500;
+}
+
+.md-body .md-diagram-source {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.55);
+  max-height: 220px;
+  overflow: auto;
+}
+
+.md-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  color: rgba(243, 239, 233, 0.9);
+}
+
+.md-body .md-diagram-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 0;
+  border-radius: 8px;
+}
+
+.md-diagram[data-diagram-state="rendering"] .md-diagram-source {
+  display: none;
+}
+
+.md-diagram-hint {
+  display: block;
+  margin-bottom: 8px;
+  color: #f0a9a9;
+  font-size: 11px;
+}
+
+.md-diagram[data-diagram-error="1"] {
+  border-color: rgba(240, 140, 140, 0.3);
+}
+
+/* ---------------------------------------------------------------- */
+/* Scrollbar                                                         */
+/* ---------------------------------------------------------------- */
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+input::placeholder {
+  color: rgba(255, 255, 255, 0.28);
+}
+
+select option {
+  background: #17181c;
+  color: #f3efe9;
+}

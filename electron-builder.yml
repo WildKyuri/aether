@@ -1,0 +1,29 @@
+appId: dev.kylap.aether
+productName: Aether
+copyright: Copyright © 2026 ky-lap
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  # El renderer llega compilado por Vite: el proceso principal solo usa
+  # módulos de Node y Electron. electron-builder incluye las dependencias de
+  # producción (js-yaml y argparse); React, Vite y el resto viven en
+  # devDependencies y no viajan.
+asar: true
+compression: normal
+linux:
+  target:
+    - AppImage
+  category: Utility
+  synopsis: Panel personal para el vault de Obsidian
+  description: Carrusel de secciones, tareas, explorador y lector de notas sobre un vault de Obsidian.
+  icon: build/icon.png
+  executableName: aether
+  desktop:
+    entry:
+      StartupWMClass: aether
+      Keywords: obsidian;notas;tareas;panel;
+artifactName: ${productName}-${version}-${arch}.${ext}

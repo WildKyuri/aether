@@ -1,0 +1,267 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CalendarDays,
+  Copy,
+  ExternalLink,
+  FileText,
+  FolderOpen,
+  Hash,
+  Link2,
+  ListChecks,
+  MapPin,
+  Tag,
+} from 'lucide-react'
+import Page from '../components/Page'
+import Banner from '../components/Banner'
+import { Empty, Loading } from '../components/Empty'
+import { useVault, useVaultData } from '../lib/vault'
+import { vault } from '../lib/api'
+import { renderMarkdown, slugify } from '../lib/markdown'
+import { hydrateNote } from '../lib/notePlugins'
+import { longDate, relativeTime } from '../lib/date'
+
+const THEME = {
+  sakura: '#f2a7c3',
+  oceano: '#5fb8d8',
+  menta: '#7fd8a8',
+  galaxia: '#9a8af0',
+  cyber: '#5ff0d0',
+  bosque: '#7ac07a',
+  aurora: '#a0e0d0',
+  morado: '#b48af0',
+  naranja: '#f0a86a',
+  azulCeleste: '#8ac0f0',
+  carbon: '#a0a0a0',
+  desierto: '#e0c080',
+  volcan: '#e07050',
+  rojo: '#e06060',
+}
+
+function stripLeadingTitle(body, title) {
+  const m = /^\s*#\s+(.+)\n+/.exec(body)
+  if (!m) return body
+  const clean = (s) => s.toLowerCase().trim()
+  return clean(m[1]) === clean(title) ? body.slice(m[0].length) : body
+}
+
+function AsideCard({ title, children }) {
+  return (
+    <section className="glass rounded-2xl px-4 py-3.5">
+      <h3 className="mb-2 text-[9px] font-bold uppercase tracking-[0.16em] text-white/35">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+export default function Note({ rel, module, onNavigate, onOpenNote }) {
+  const { assets, notify } = useVault()
+  const { data, loading, error } = useVaultData(() => vault.note(rel), [rel])
+  const [copied, setCopied] = useState(false)
+  const articleRef = useRef(null)
+
+  const cssclasses = data
+    ? Array.isArray(data.fm?.cssclasses)
+      ? data.fm.cssclasses
+      : data.fm?.cssclass
+        ? String(data.fm.cssclass).split(/\s+/)
+        : []
+    : []
+  const cornell = cssclasses.includes('cornell-note')
+  const theme = cssclasses.map((c) => THEME[c]).find(Boolean)
+
+  const body = useMemo(() => {
+    if (!data) return ''
+    return renderMarkdown(stripLeadingTitle(data.body, data.title), assets, { cornell })
+  }, [data, assets, cornell])
+
+  // KaTeX ya viene en el HTML; TikZ y PlantUML necesitan montarse después.
+  useEffect(() => {
+    if (body) hydrateNote(articleRef.current)
+  }, [body])
+
+  if (loading && !data) {
+    return (
+      <Page>
+        <Loading label="Abriendo la nota…" />
+      </Page>
+    )
+  }
+
+  if (error || !data) {
+    return (
+      <Page>
+        <Empty icon={FileText}>No se pudo abrir la nota: {error?.message || rel}</Empty>
+      </Page>
+    )
+  }
+
+  const openInObsidian = async () => {
+    const res = await vault.open(data.rel)
+    if (!res?.ok) notify('No se pudo abrir Obsidian', 'error')
+  }
+
+  const copyPath = async () => {
+    try {
+      await navigator.clipboard.writeText(`${data.rel}`)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1400)
+    } catch {
+      notify('No se pudo copiar', 'error')
+    }
+  }
+
+  const handleContentClick = (event) => {
+    const link = event.target.closest?.('[data-wikilink]')
+    if (!link) return
+    event.preventDefault()
+    const target = link.getAttribute('data-wikilink')
+    const heading = link.getAttribute('data-heading')
+    const key = target.toLowerCase().replace(/\.md$/, '')
+    const found = assets?.notes?.[key] || assets?.notes?.[key.replace(/\s+/g, ' ')]
+    const sameNote = key === data.name.toLowerCase() || key === data.title.toLowerCase()
+    if (sameNote && heading) {
+      document.getElementById(`s-${slugify(heading)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    if (found) onOpenNote(found)
+    else notify(`No se encontró «${target}» en el vault`, 'error')
+  }
+
+  const tags = (Array.isArray(data.fm?.tags) ? data.fm.tags : data.fm?.tags ? [data.fm.tags] : []).filter(
+    (t) => typeof t === 'string'
+  )
+
+  return (
+    <Page>
+      <Banner
+        module={module}
+        height="h-[124px]"
+        eyebrow={data.dir === '.' ? 'Raíz del vault' : data.dir}
+        title={data.title}
+        titleSize="text-[29px]"
+        subtitle={`${data.words.toLocaleString('es-MX')} palabras · ${relativeTime(data.mtimeMs)} · ${data.rel}`}
+        actions={
+          <div className="flex items-center gap-2">
+            {data.rel === 'Tareas.md' && (
+              <button
+                onClick={() => onNavigate('tareas')}
+                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-[11.5px] font-semibold text-white/85 backdrop-blur transition-colors hover:bg-black/40"
+              >
+                <ListChecks size={13} />
+                Tablero
+              </button>
+            )}
+            <button
+              onClick={openInObsidian}
+              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[11.5px] font-bold text-ink shadow-lg shadow-black/25 transition-all hover:brightness-105"
+            >
+              <ExternalLink size={13} />
+              Obsidian
+            </button>
+          </div>
+        }
+      >
+        {theme && <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: theme }} />}
+      </Banner>
+
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4">
+        <article
+          ref={articleRef}
+          onClick={handleContentClick}
+          className={`md-body note-panel min-w-0 rounded-2xl px-8 py-7${cornell ? ' cornell-note' : ''}`}
+          style={cornell && theme ? { '--cornell-accent': theme } : undefined}
+          dangerouslySetInnerHTML={{ __html: body }}
+        />
+
+        <aside className="sticky top-0 flex flex-col gap-3">
+          <AsideCard title="Detalles">
+            <dl className="space-y-2 text-[11px]">
+              <div className="flex items-start gap-2">
+                <FolderOpen size={12} className="mt-[1px] shrink-0 text-white/35" />
+                <div className="min-w-0">
+                  <dt className="text-white/35">Carpeta</dt>
+                  <dd className="break-words text-white/80">{data.dir === '.' ? 'Raíz del vault' : data.dir}</dd>
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <CalendarDays size={12} className="mt-[1px] shrink-0 text-white/35" />
+                <div>
+                  <dt className="text-white/35">Modificada</dt>
+                  <dd className="text-white/80">{longDate(new Date(data.mtimeMs))}</dd>
+                </div>
+              </div>
+              <div className="flex items-start gap-2">
+                <FileText size={12} className="mt-[1px] shrink-0 text-white/35" />
+                <div>
+                  <dt className="text-white/35">Tamaño</dt>
+                  <dd className="num text-white/80">
+                    {data.words.toLocaleString('es-MX')} palabras · {(data.size / 1024).toFixed(1)} KB
+                  </dd>
+                </div>
+              </div>
+            </dl>
+
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              <button
+                onClick={copyPath}
+                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[10.5px] text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <Copy size={11} />
+                {copied ? 'Copiada' : 'Copiar ruta'}
+              </button>
+              <button
+                onClick={() => vault.reveal(data.rel)}
+                className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[10.5px] text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <MapPin size={11} />
+                Archivo
+              </button>
+            </div>
+          </AsideCard>
+
+          {tags.length > 0 && (
+            <AsideCard title="Etiquetas">
+              <div className="flex flex-wrap gap-1.5">
+                {tags.map((t) => (
+                  <span key={t} className="flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.05] px-2 py-1 text-[10px] text-white/60">
+                    <Tag size={9} />
+                    {t.replace(/^#/, '')}
+                  </span>
+                ))}
+              </div>
+            </AsideCard>
+          )}
+
+          <AsideCard title={`Enlaces entrantes · ${data.backlinks.length}`}>
+            {data.backlinks.length === 0 ? (
+              <p className="text-[10.8px] leading-relaxed text-white/35">
+                Ninguna nota la enlaza todavía. Se enlaza al crear, como pide el manual del vault.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {data.backlinks.map((b) => (
+                  <li key={b.rel}>
+                    <button
+                      onClick={() => onOpenNote(b.rel)}
+                      className="group flex w-full items-start gap-1.5 rounded-lg px-1.5 py-1 text-left text-[11px] text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white"
+                    >
+                      <Link2 size={10} className="mt-[2px] shrink-0 text-white/25 group-hover:text-accent/70" />
+                      <span className="min-w-0 truncate">{b.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </AsideCard>
+
+          <AsideCard title="Atajos">
+            <p className="text-[10.5px] leading-relaxed text-white/35">
+              <kbd className="rounded bg-white/10 px-1 py-0.5 text-white/60">Esc</kbd> vuelve a la sección.
+              Los enlaces <Hash size={9} className="inline" /> saltan a otras notas del vault.
+            </p>
+          </AsideCard>
+        </aside>
+      </div>
+    </Page>
+  )
+}
