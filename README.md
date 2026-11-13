@@ -41,6 +41,19 @@ chmod +x Aether-0.1.0-x86_64.AppImage
 
 Si el sistema no tiene FUSE: `./Aether-0.1.0-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
+### Icono y lanzador
+
+El icono del AppImage sale de `build/icon.png` (512×512); los originales están en `aether-icons/`. La cabecera usa `public/aether-icon.png` (48×48 en pantalla) en lugar del texto «Aether».
+
+El AppImage no crea su entrada de menú. En este equipo está instalada a mano:
+
+```text
+~/.local/share/applications/aether.desktop
+~/.local/share/icons/hicolor/512x512/apps/aether.png
+```
+
+`Exec` apunta con ruta absoluta al AppImage de `release/` e `Icon=aether`; si se mueve el AppImage, hay que editar `Exec`. `StartupWMClass=aether` coincide con el que declara `electron-builder.yml`.
+
 ### Regenerarlo
 
 El AppImage es una foto fija del `dist/` y del `electron/` del momento en que se generó. **No se actualiza solo**: si cambias código y abres el AppImage viejo, ves el código viejo.
@@ -102,6 +115,8 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 ## Dónde mirar
 
 - `src/modules.js`: registro de secciones; de ahí salen dock, carrusel y rutas.
+- `src/components/Splash.jsx`: pantalla de arranque con el gif, el título animado y la salida a los 1,5 s.
+- `public/aether-loading.webp`: gif del gato convertido a WebP con fondo transparente.
 - `src/lib/markdown.js`: Markdown, callouts, fórmulas KaTeX, Cornell y bloques de diagrama.
 - `src/lib/notePlugins.js`: hidratación de TikZ y PlantUML después del montaje.
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
