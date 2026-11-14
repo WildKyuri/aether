@@ -8,8 +8,6 @@ app.setName('aether')
 
 const CONFIG_DIR = path.join(os.homedir(), '.config')
 const CONFIG_FILE = path.join(CONFIG_DIR, 'aether.json')
-// Archivo anterior al cambio de nombre; se lee si aether.json aún no existe.
-const LEGACY_CONFIG_FILE = path.join(CONFIG_DIR, 'hq.json')
 
 function readJson(file) {
   try {
@@ -20,13 +18,9 @@ function readJson(file) {
   }
 }
 
-// aether.json manda; si falta, se hereda hq.json y se migra al primer guardado.
 function readConfigFile() {
-  return readJson(CONFIG_FILE) ?? readJson(LEGACY_CONFIG_FILE) ?? {}
+  return readJson(CONFIG_FILE) ?? {}
 }
-
-// Variables nuevas con las antiguas como respaldo, para no romper lanzamientos viejos.
-const envOr = (key, legacy) => process.env[key] || process.env[legacy]
 
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.
 // Chromium crea una implementación Vulkan para la interoperabilidad de WebGPU
@@ -37,14 +31,14 @@ const envOr = (key, legacy) => process.env[key] || process.env[legacy]
 // `"webgpu": "vulkan"` se recupera el comportamiento por defecto.
 // `"ozone": "x11"` (o AETHER_OZONE=x11) fuerza XWayland, donde ese aviso no existe.
 const config = readConfigFile()
-const ozone = String(envOr('AETHER_OZONE', 'HQ_OZONE') || config.ozone || 'auto').toLowerCase()
+const ozone = String(process.env.AETHER_OZONE || config.ozone || 'auto').toLowerCase()
 const nativeWayland = ozone === 'wayland' || (ozone !== 'x11' && !!process.env.WAYLAND_DISPLAY)
 if (ozone === 'x11' || ozone === 'wayland') {
   app.commandLine.appendSwitch('ozone-platform', ozone)
 } else {
   app.commandLine.appendSwitch('ozone-platform-hint', 'auto')
 }
-const webgpu = String(envOr('AETHER_WEBGPU', 'HQ_WEBGPU') || config.webgpu || 'gl').toLowerCase()
+const webgpu = String(process.env.AETHER_WEBGPU || config.webgpu || 'gl').toLowerCase()
 if (nativeWayland && webgpu !== 'vulkan') {
   app.commandLine.appendSwitch('use-webgpu-adapter', 'opengles')
 }
@@ -54,7 +48,7 @@ if (config.vulkan === false) app.commandLine.appendSwitch('disable-features', 'V
 // `safeStorage` cae en `basic` (texto plano). Si hay libsecret se fuerza,
 // y se puede cambiar con `"passwordStore"` en aether.json o AETHER_PASSWORD_STORE.
 if (process.platform === 'linux') {
-  const store = envOr('AETHER_PASSWORD_STORE', 'HQ_PASSWORD_STORE') || config.passwordStore || 'gnome-libsecret'
+  const store = process.env.AETHER_PASSWORD_STORE || config.passwordStore || 'gnome-libsecret'
   app.commandLine.appendSwitch('password-store', store)
 }
 
@@ -65,7 +59,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ])
 
-const isDev = !!(process.env.AETHER_DEV || process.env.HQ_DEV)
+const isDev = !!process.env.AETHER_DEV
 const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',

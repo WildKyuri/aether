@@ -15,9 +15,7 @@ const DEFAULT_PLUGIN = path.join(
   os.homedir(),
   'all-in/obsidian/.obsidian/plugins/obsidian-tikzjax/main.js'
 )
-const source = path.resolve(
-  process.argv[2] || process.env.AETHER_TIKZ_PLUGIN || process.env.HQ_TIKZ_PLUGIN || DEFAULT_PLUGIN
-)
+const source = path.resolve(process.argv[2] || process.env.AETHER_TIKZ_PLUGIN || DEFAULT_PLUGIN)
 const target = path.join(__dirname, '..', 'public', 'tikzjax.js')
 
 if (!fs.existsSync(source)) {

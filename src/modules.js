@@ -21,7 +21,7 @@ import {
  *  folder     carpeta del vault que alimenta la sección (screen: browse)
  *  note       nota concreta que alimenta la sección (screen: note)
  *  pins       notas que se muestran destacadas dentro de la sección
- *  cover      nombre del archivo en _assets/hq/covers (sin extensión)
+ *  cover      nombre del archivo en _assets/aether/covers (sin extensión)
  *  coverPos   object-position de la portada, para recortes verticales
  *  palette    [base, tono1, tono2] cuando no hay portada
  *  group      0 o 1: grupos separados por una línea en el dock

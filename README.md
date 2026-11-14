@@ -2,7 +2,7 @@
 
 Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailwind, pensado para Arch + Hyprland.
 
-La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador y lector de notas. Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/hq/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
+La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador y lector de notas. Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
 
 El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. TikZ va embebido en `public/tikzjax.js`; PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
 
@@ -83,9 +83,16 @@ El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con do
 
 El registro está en `src/lib/shortcuts.js` y el modal en `src/components/Settings.jsx`; las opciones futuras se añaden ahí. No hay menú de aplicación, así que la app no trae `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
 
-### Nombre anterior
+### Migración desde HQ
 
-El proyecto se llamaba HQ y la carpeta `obsidian-ui`. La configuración ahora vive en `~/.config/aether.json`. Si en un equipo solo existe `~/.config/hq.json`, se lee como respaldo y se migra a `aether.json` al primer guardado; las variables `HQ_VAULT`, `HQ_OZONE`, `HQ_WEBGPU`, `HQ_PASSWORD_STORE`, `HQ_DEV` y `HQ_TIKZ_PLUGIN` siguen funcionando si no hay una `AETHER_*` equivalente. Las portadas y el estado de tareas del vault siguen en `_assets/hq/`, que no se movió.
+El proyecto se llamaba HQ y la carpeta `obsidian-ui`. El código actual solo lee el nombre nuevo: no hay respaldo para `hq.json` ni para `HQ_*`. Para migrar un equipo que venía de HQ:
+
+1. `cp -n ~/.config/hq.json ~/.config/aether.json`
+2. `mv "_assets/hq" "_assets/aether"` en la raíz del vault.
+3. Cambiar `HQ_*` por `AETHER_*` en los lanzamientos manuales.
+4. Apuntar la entrada del launcher al AppImage nuevo.
+
+Queda una compatibilidad de lectura: si un vault todavía tiene `_assets/hq`, se leen de ahí las portadas y el reloj de tareas (`LEGACY_ASSETS_DIR` en `electron/vault.cjs`), pero las escrituras van siempre a `_assets/aether`.
 
 ## Wayland, NVIDIA y Vulkan
 
@@ -115,7 +122,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 ## Dónde mirar
 
 - `src/modules.js`: registro de secciones; de ahí salen dock, carrusel y rutas.
-- `src/components/Splash.jsx`: pantalla de arranque con el gif, el título animado y la salida a los 1,5 s.
+- `src/components/Splash.jsx`: pantalla de arranque con el gif, el título animado, 2,5 s de retención y 0,35 s de salida.
 - `public/aether-loading.webp`: gif del gato convertido a WebP con fondo transparente.
 - `src/lib/markdown.js`: Markdown, callouts, fórmulas KaTeX, Cornell y bloques de diagrama.
 - `src/lib/notePlugins.js`: hidratación de TikZ y PlantUML después del montaje.
@@ -123,7 +130,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `electron/vault.cjs`: índice, notas, tareas, búsqueda, portadas y PlantUML.
 - `electron/main.cjs`: ventana, protocolo `vault://`, IPC y watcher.
 - `electron-builder.yml` y `build/icon.png`: empaquetado AppImage.
-- `_assets/hq/covers/`: portadas dentro del vault.
+- `_assets/aether/covers/`: portadas dentro del vault.
 
 La documentación completa vive en el vault:
 

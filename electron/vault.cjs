@@ -1,6 +1,6 @@
 // Capa de acceso al vault de Obsidian. Todo lo que la interfaz muestra sale de aquí.
 // Solo lectura por defecto; las únicas escrituras son las tareas (Tareas.md)
-// y su estado de completadas (_assets/hq/state/tareas.json).
+// y su estado de completadas (_assets/aether/state/tareas.json).
 
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
@@ -17,13 +17,16 @@ const VIDEO = /\.(mp4|webm|mov|mkv)$/i
 const SKIP = new Set(['.obsidian', '.trash', '.stfolder', '.git', 'node_modules', '.sync', '.stversions'])
 const TASKS_FILE = 'Tareas.md'
 const INBOX_DIR = '13 Limbo'
-const COVERS_DIR = '_assets/hq/covers'
-const TASK_STATE = '_assets/hq/state/tareas.json'
+const ASSETS_DIR = '_assets/aether'
+// Nombre anterior de la carpeta; solo se lee si el vault aún no se migró.
+const LEGACY_ASSETS_DIR = '_assets/hq'
+const COVERS_DIR = `${ASSETS_DIR}/covers`
+const LEGACY_COVERS_DIR = `${LEGACY_ASSETS_DIR}/covers`
+const TASK_STATE = `${ASSETS_DIR}/state/tareas.json`
+const LEGACY_TASK_STATE = `${LEGACY_ASSETS_DIR}/state/tareas.json`
 const RETENTION_MS = 24 * 60 * 60 * 1000
 
 const CONFIG_FILE = path.join(os.homedir(), '.config', 'aether.json')
-// Nombre anterior al cambio de la app; se usa si aether.json todavía no existe.
-const LEGACY_CONFIG_FILE = path.join(os.homedir(), '.config', 'hq.json')
 
 function readJsonConfig(file) {
   try {
@@ -35,7 +38,7 @@ function readJsonConfig(file) {
 }
 
 function readConfigFile() {
-  return readJsonConfig(CONFIG_FILE) ?? readJsonConfig(LEGACY_CONFIG_FILE) ?? {}
+  return readJsonConfig(CONFIG_FILE) ?? {}
 }
 
 function readConfig() {
@@ -43,7 +46,7 @@ function readConfig() {
 }
 
 const ROOT = path.resolve(
-  process.env.AETHER_VAULT || process.env.HQ_VAULT || readConfig() || path.join(os.homedir(), 'all-in/obsidian')
+  process.env.AETHER_VAULT || readConfig() || path.join(os.homedir(), 'all-in/obsidian')
 )
 
 const inside = (abs) => abs === ROOT || abs.startsWith(ROOT + path.sep)
@@ -135,16 +138,19 @@ async function walkIndex() {
 
 async function coverMap() {
   const map = {}
-  const dir = abs(COVERS_DIR)
-  try {
-    const entries = await fsp.readdir(dir, { withFileTypes: true })
-    for (const entry of entries) {
-      if (!entry.isFile()) continue
-      if (!IMAGE.test(entry.name) && !VIDEO.test(entry.name)) continue
-      map[entry.name.replace(/\.[a-z0-9]+$/i, '')] = `${COVERS_DIR}/${entry.name}`
+  // Primero el nombre anterior y luego el actual: si hay una portada en los dos,
+  // gana `_assets/aether`.
+  for (const rel of [LEGACY_COVERS_DIR, COVERS_DIR]) {
+    try {
+      const entries = await fsp.readdir(abs(rel), { withFileTypes: true })
+      for (const entry of entries) {
+        if (!entry.isFile()) continue
+        if (!IMAGE.test(entry.name) && !VIDEO.test(entry.name)) continue
+        map[entry.name.replace(/\.[a-z0-9]+$/i, '')] = `${rel}/${entry.name}`
+      }
+    } catch {
+      /* sin portadas en esa carpeta */
     }
-  } catch {
-    /* sin portadas */
   }
   return map
 }
@@ -431,18 +437,21 @@ function emptyTaskState() {
 }
 
 async function readTaskState() {
-  try {
-    const raw = await fsp.readFile(abs(TASK_STATE), 'utf8')
-    const parsed = JSON.parse(raw)
-    return {
-      version: 1,
-      completed:
-        parsed && typeof parsed.completed === 'object' && parsed.completed ? parsed.completed : {},
-      removed: Array.isArray(parsed?.removed) ? parsed.removed : [],
+  for (const rel of [TASK_STATE, LEGACY_TASK_STATE]) {
+    try {
+      const raw = await fsp.readFile(abs(rel), 'utf8')
+      const parsed = JSON.parse(raw)
+      return {
+        version: 1,
+        completed:
+          parsed && typeof parsed.completed === 'object' && parsed.completed ? parsed.completed : {},
+        removed: Array.isArray(parsed?.removed) ? parsed.removed : [],
+      }
+    } catch {
+      /* prueba con el nombre anterior */
     }
-  } catch {
-    return emptyTaskState()
   }
+  return emptyTaskState()
 }
 
 async function writeTaskState(state) {
