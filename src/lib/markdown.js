@@ -63,7 +63,8 @@ const wikilink = {
 const marked = new Marked({ gfm: true, breaks: false })
 marked.use({ extensions: [wikilink] })
 
-/* Bloques `col` y `col-md`: se convierten en un grid de dos columnas. */
+/* Bloques `col` y `col-md`: se convierten en un contenedor de columnas. El
+   número sale de las celdas, igual que en el plugin de Obsidian. */
 function expandColumns(md) {
   const lines = md.replace(/\r\n/g, '\n').split('\n')
   const out = []
@@ -344,6 +345,41 @@ function cutCalloutBody(paragraph) {
   return null
 }
 
+// Columnas del plugin de Obsidian: `> [!col]` con una celda por `> > [!col-md]`.
+// El plugin las resuelve solo con CSS (flex con wrap) y el título del callout
+// queda oculto, así que aquí se quita la estructura de callout y se deja una
+// celda por hijo. El número de columnas sale de las celdas: dos, tres o más.
+function applyColumns(root) {
+  for (const quote of root.querySelectorAll('blockquote.md-callout-col')) {
+    const cols = document.createElement('div')
+    cols.className = 'md-cols'
+    for (const child of [...quote.children]) {
+      if (child.classList.contains('md-callout-title')) continue
+      const cell = document.createElement('div')
+      cell.className = 'md-col'
+      const span = [...child.classList]
+        .map((name) => /^md-callout-col-md-([\d.]+)$/.exec(name))
+        .find(Boolean)
+      if (span && Number(span[1]) !== 1) {
+        cell.dataset.span = span[1]
+        cell.style.setProperty('--md-col-span', span[1])
+      }
+      const isColumn =
+        child.classList.contains('md-callout-col-md') ||
+        [...child.classList].some((name) => /^md-callout-col-md-/.test(name))
+      if (isColumn) {
+        const title = child.querySelector(':scope > .md-callout-title')
+        if (title) title.remove()
+        while (child.firstChild) cell.append(child.firstChild)
+      } else {
+        cell.append(child)
+      }
+      cols.append(cell)
+    }
+    quote.replaceWith(cols)
+  }
+}
+
 function decorate(root, math) {
   // Callouts: > [!tipo] Título
   for (const quote of root.querySelectorAll('blockquote')) {
@@ -369,6 +405,8 @@ function decorate(root, math) {
     first.replaceWith(head)
     if (rest) head.after(rest)
   }
+
+  applyColumns(root)
 
   // Bloques que se renderizan fuera del HTML: TikZ y PlantUML. Dataview y los
   // demás se anuncian, no se intentan ejecutar.

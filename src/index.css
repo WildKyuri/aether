@@ -383,21 +383,30 @@ body {
   cursor: pointer;
 }
 
-/* Columnas de Obsidian (col / col-md) */
+/* Columnas de Obsidian (col / col-md). Igual que el plugin del vault: flex con
+   wrap, de modo que el número de columnas sale de las celdas (2, 3, 4…) y se
+   envuelve cuando no caben. Las celdas col-md-2, col-md-3… ocupan más. */
 .md-cols {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 1.7em;
   margin: 0.9em 0;
 }
 
 .md-col {
+  flex: 1 1 220px;
   min-width: 0;
 }
 
+.md-col[data-span] {
+  flex-grow: var(--md-col-span);
+  flex-basis: calc(220px * var(--md-col-span));
+}
+
 @media (max-width: 900px) {
-  .md-cols {
-    grid-template-columns: 1fr;
+  .md-col {
+    flex-basis: 100%;
   }
 }
 
