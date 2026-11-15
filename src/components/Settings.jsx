@@ -20,11 +20,79 @@ function Kbd({ children, className = '' }) {
   )
 }
 
-export default function Settings({ open, onClose, shortcuts, onChange, persistNote, vaultRoot, onChooseVault }) {
+const KNOWN_SHELLS = ['auto', 'fish', 'bash', 'zsh']
+
+function Select({ label, value, onChange, children, note }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-[11px] text-white/60">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-8 w-full rounded-lg border border-white/12 bg-[#17181c] px-2 text-[12px] text-white/85 outline-none transition-colors hover:border-white/20 focus:border-accent/60"
+      >
+        {children}
+      </select>
+      {note ? <span className="text-[10.5px] text-white/35">{note}</span> : null}
+    </label>
+  )
+}
+
+export default function Settings({
+  open,
+  onClose,
+  shortcuts,
+  onChange,
+  persistNote,
+  vaultRoot,
+  onChooseVault,
+  terminal,
+  terminalProfiles = [],
+  terminalActive,
+  onTerminalChange,
+}) {
   const [recording, setRecording] = useState(null)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [customShell, setCustomShell] = useState('')
+  const [wantCustom, setWantCustom] = useState(false)
   const panel = useRef(null)
+
+  const shellPref = terminal?.shell || 'auto'
+  const profilePref = terminal?.profile || 'auto'
+  const otherShell = !KNOWN_SHELLS.includes(shellPref)
+  const shellChoice = otherShell || wantCustom ? 'other' : shellPref
+  const active = terminalActive
+  const effective = active
+    ? [
+        active.shell?.name || 'shell',
+        active.profile?.label || 'Aether',
+        active.font?.family ? `${active.font.family} ${active.font.size || ''}`.trim() : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : 'sin datos'
+
+  useEffect(() => {
+    if (!wantCustom && otherShell && shellPref !== customShell) setCustomShell(shellPref)
+    // Solo sincroniza al abrir o cuando llega un valor externo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shellPref, open])
+
+  const pickShell = (value) => {
+    if (value === 'other') {
+      setWantCustom(true)
+      return
+    }
+    setWantCustom(false)
+    onTerminalChange?.({ ...terminal, shell: value })
+  }
+
+  const applyCustomShell = () => {
+    const value = customShell.trim()
+    onTerminalChange?.({ ...terminal, shell: value || 'auto' })
+    if (!value) setWantCustom(false)
+  }
 
   useEffect(() => {
     if (!open) {
@@ -111,6 +179,68 @@ export default function Settings({ open, onClose, shortcuts, onChange, persistNo
             >
               Cambiar
             </button>
+          </div>
+
+          <h3 className="mb-2 mt-5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/40">
+            Terminal
+          </h3>
+          <div className="rounded-xl border border-white/[0.07] px-3 py-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label="Shell"
+                value={shellChoice}
+                onChange={pickShell}
+                note={otherShell ? 'Comando con argumentos, p. ej. /usr/bin/fish -l' : undefined}
+              >
+                <option value="auto">Automático</option>
+                <option value="fish">fish</option>
+                <option value="bash">bash</option>
+                <option value="zsh">zsh</option>
+                <option value="other">Otro…</option>
+              </Select>
+
+              <Select
+                label="Apariencia"
+                value={profilePref}
+                onChange={(value) => onTerminalChange?.({ ...terminal, profile: value })}
+              >
+                <option value="auto">Automático</option>
+                {terminalProfiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.label}
+                    {profile.found ? '' : ' (sin configurar)'}
+                  </option>
+                ))}
+                <option value="aether">Aether</option>
+              </Select>
+            </div>
+
+            {shellChoice === 'other' ? (
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={customShell}
+                  onChange={(event) => setCustomShell(event.target.value)}
+                  onBlur={applyCustomShell}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') applyCustomShell()
+                  }}
+                  placeholder="/usr/bin/zsh -l"
+                  aria-label="Comando del shell"
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/12 bg-[#17181c] px-2 font-mono text-[11.5px] text-white/85 outline-none placeholder:text-white/25 focus:border-accent/60"
+                />
+                <button
+                  onClick={applyCustomShell}
+                  className="shrink-0 rounded-lg border border-white/12 px-2.5 text-[11px] text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white"
+                >
+                  Aplicar
+                </button>
+              </div>
+            ) : null}
+
+            <p className="mt-2.5 text-[10.5px] leading-relaxed text-white/40">
+              En uso: <span className="text-white/60">{effective}</span>. Se aplica al abrir o
+              reiniciar la terminal; las sesiones abiertas conservan su shell.
+            </p>
           </div>
 
           <div className="mb-3 flex items-baseline justify-between">

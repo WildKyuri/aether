@@ -845,3 +845,32 @@ select option {
   background: #17181c;
   color: #f3efe9;
 }
+
+/* Terminal integrada (xterm.js). El host que mide FitAddon es el div interno;
+   por eso el relleno va en .aether-term y .xterm queda a tamaño completo. */
+.aether-term {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0b0d11;
+  user-select: text;
+}
+
+.aether-term .xterm {
+  height: 100%;
+  padding: 0;
+}
+
+.aether-term .xterm-viewport {
+  background: transparent !important;
+  scrollbar-width: thin;
+}
+
+.aether-term .xterm-screen {
+  user-select: text;
+}
+
+.aether-term .xterm .xterm-helpers {
+  z-index: 1;
+}

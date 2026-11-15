@@ -20,11 +20,13 @@ import Search from './components/Search'
 import Settings from './components/Settings'
 import Setup from './components/Setup'
 import { DEFAULT_SHORTCUTS, matches, resolveShortcuts } from './lib/shortcuts'
+import { invalidateTerminalConfig } from './lib/terminal'
 import Home from './screens/Home'
 import Tasks from './screens/Tasks'
 import Browse from './screens/Browse'
 import Inbox from './screens/Inbox'
 import Note from './screens/Note'
+import TerminalScreen from './screens/Terminal'
 import Page from './components/Page'
 import { Empty } from './components/Empty'
 
@@ -69,12 +71,21 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcuts, setShortcuts] = useState(DEFAULT_SHORTCUTS)
+  const [terminal, setTerminal] = useState({ shell: 'auto', profile: 'auto' })
+  const [terminalProfiles, setTerminalProfiles] = useState([])
+  const [terminalActive, setTerminalActive] = useState(null)
 
   useEffect(() => {
     let alive = true
     window.aether?.settings
       ?.get?.()
-      ?.then((data) => alive && setShortcuts(resolveShortcuts(data?.shortcuts)))
+      ?.then((data) => {
+        if (!alive) return
+        setShortcuts(resolveShortcuts(data?.shortcuts))
+        if (data?.terminal) setTerminal(data.terminal)
+        if (Array.isArray(data?.profiles)) setTerminalProfiles(data.profiles)
+        if (data?.terminalActive) setTerminalActive(data.terminalActive)
+      })
       ?.catch?.(() => {})
     return () => {
       alive = false
@@ -86,6 +97,21 @@ export default function App() {
     setShortcuts(resolved)
     const pending = window.aether?.settings?.setShortcuts?.(resolved)
     pending?.catch?.(() => {})
+  }, [])
+
+  // El shell y la apariencia nuevos se aplican al abrir o reiniciar la terminal.
+  const changeTerminal = useCallback((next) => {
+    const value = {
+      shell: next?.shell || 'auto',
+      profile: next?.profile || 'auto',
+    }
+    setTerminal(value)
+    invalidateTerminalConfig()
+    window.aether?.settings?.setTerminal?.(value).catch?.(() => {})
+    window.aether?.terminal
+      ?.config?.()
+      ?.then((config) => config && setTerminalActive({ profile: config.profile, shell: config.shell, font: config.font }))
+      ?.catch?.(() => {})
   }, [])
 
   const overviewData = useVaultData(() => vault.overview(sectionsForOverview), [])
@@ -163,6 +189,8 @@ export default function App() {
   // Esc cierra configuración o búsqueda, vuelve de una nota y luego a Inicio.
   useEffect(() => {
     const onKey = (e) => {
+      // Con el foco en la terminal, las teclas son del shell (Ctrl+C, Esc…).
+      if (e.target?.closest?.('.aether-term')) return
       if (matches(e, 'Ctrl+,')) {
         e.preventDefault()
         setSettingsOpen((v) => !v)
@@ -300,6 +328,8 @@ export default function App() {
         )
       case 'inbox':
         return <Inbox module={activeModule} onOpenNote={(rel) => navigate(`nota/${rel}`)} />
+      case 'terminal':
+        return <TerminalScreen />
       default:
         return (
           <Page>
@@ -362,6 +392,10 @@ export default function App() {
         persistNote="Se guarda en ~/.config/aether.json"
         vaultRoot={root}
         onChooseVault={() => vault.chooseVault?.()}
+        terminal={terminal}
+        terminalProfiles={terminalProfiles}
+        terminalActive={terminalActive}
+        onTerminalChange={changeTerminal}
       />
     </div>
   )

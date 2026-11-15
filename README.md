@@ -2,13 +2,13 @@
 
 Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailwind, pensado para Arch + Hyprland.
 
-La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador y lector de notas. Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
+La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
 
 El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. TikZ va embebido en `public/tikzjax.js`; PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
 
 ## Instalar
 
-Requisitos: Linux, Node 22 (o `^20.19`; el `.nvmrc` pide 22) y npm. Opcional para diagramas: `java`, `dot` (Graphviz) y el jar de PlantUML del vault.
+Requisitos: Linux, Node 22 (o `^20.19`; el `.nvmrc` pide 22) y npm. Opcional para diagramas: `java`, `dot` (Graphviz) y el jar de PlantUML del vault. La terminal usa `node-pty`, que se compila al instalar: hacen falta `python`, `make` y `g++` (las prebuilds no incluyen linux-x64). `node-pty` ya está aprobado en `allowScripts` de `package.json`, así que `npm ci` ejecuta su script sin preguntar.
 
 ```bash
 cd aether
@@ -77,9 +77,32 @@ Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen ig
 
 Para el desarrollo diario no hace falta el AppImage: `npm start` compila y abre el código actual, y `npm run dev` recarga con Vite.
 
+## Terminal
+
+Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
+
+| Dónde | Sesión | Carpeta de trabajo | Vida |
+| --- | --- | --- | --- |
+| Dock → **Terminal** | `main` | Raíz del vault | Persiste al cambiar de sección; el botón **Reiniciar** la reemplaza |
+| Nota → tarjeta **Terminal** | `note` | Carpeta de la nota | Se abre como panel flotante y se cierra con la X, al salir de la nota o al cambiar a otra nota |
+
+- La terminal del dock ocupa la página completa; la de la nota es un panel flotante abajo a la derecha, encima del dock.
+- El proceso vive en el proceso principal de Electron; el renderer solo pinta y reenvía teclas. Al desmontar la vista no se pierde la sesión del dock: el búfer de 200 KB se repinta al volver.
+- Con el foco dentro de la terminal, los atajos globales (`Esc`, `Ctrl+K`, `/`, `Ctrl+,`) no se disparan: las teclas van al shell. Para salir, usa el dock o la X del panel.
+- `node-pty` es una dependencia de producción y viaja en el AppImage desempaquetada del asar (`asarUnpack` en `electron-builder.yml`), porque carga `pty.node`.
+- Shell y apariencia salen del **perfil de terminal** elegido en Configuración. El perfil se lee al abrir cada sesión, así que un cambio se nota al abrir o reiniciar la terminal; las sesiones abiertas conservan su shell.
+- Perfiles: **foot** (`foot.ini`), **kitty** (`kitty.conf`), **alacritty** (`alacritty.toml`), **ghostty** (`config`) y **Aether** (tema propio, sin archivo). **Automático** usa el primero que exista en ese orden.
+- Del perfil se heredan fuente y tamaño, interlineado, forma y parpadeo del cursor, scrollback y los 16 colores. Lo que el perfil no define usa los valores por defecto de ese emulador.
+- El shell se resuelve en orden: `AETHER_SHELL`, el elegido en Configuración (`auto`, `fish`, `bash`, `zsh` u otro comando con argumentos), el `shell` del perfil, `$SHELL`, fish y bash. Si el elegido no está instalado, cae al siguiente y la interfaz lo marca.
+- La paleta final no la impone Aether: fish/zsh aplican la suya por OSC 4/10/11 al arrancar (Caelestia lo hace desde `sequences.txt`) y xterm.js la aplica. El perfil define el fondo y los colores previos al primer prompt.
+- Limitaciones: `alpha` y `blur` de foot no se replican (xterm.js no tiene transparencia de fondo real); el resto sí.
+- `TERM=xterm-256color`, `COLORTERM=truecolor`.
+
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con dos bloques: carpeta del vault y **Atajos de teclado**. Los cinco atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los cinco atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
+
+**Terminal** tiene dos selectores: shell (`Automático`, `fish`, `bash`, `zsh` u `Otro…` con un comando libre, por ejemplo `/usr/bin/zsh -l`) y apariencia (`Automático`, foot, kitty, alacritty, ghostty o Aether). Los perfiles sin archivo aparecen como «sin configurar» y caen al tema de Aether. Debajo se muestra lo que está en uso: shell, perfil y fuente. Se guarda en `terminal: { shell, profile }` dentro de `~/.config/aether.json` y se aplica al abrir o reiniciar la terminal.
 
 El registro está en `src/lib/shortcuts.js` y el modal en `src/components/Settings.jsx`; las opciones futuras se añaden ahí. No hay menú de aplicación, así que la app no trae `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
 
@@ -116,6 +139,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - `Ctrl+,` abre la configuración; los atajos editables se cambian ahí y se guardan en `~/.config/aether.json`.
 - `F12` abre DevTools solo con `npm run dev`.
+- Dentro de la terminal, las teclas son del shell: los atajos globales quedan en pausa.
 - No hay menú de aplicación: no existen `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
 - Rutas directas: `#tareas`, `#uni`, `#bandeja`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`.
 
@@ -126,9 +150,14 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `public/aether-loading.webp`: gif del gato convertido a WebP con fondo transparente.
 - `src/lib/markdown.js`: Markdown, callouts, fórmulas KaTeX, Cornell y bloques de diagrama.
 - `src/lib/notePlugins.js`: hidratación de TikZ y PlantUML después del montaje.
+- `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
+- `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
+- `src/screens/Terminal.jsx`: página de la terminal del dock.
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
 - `electron/vault.cjs`: índice, notas, tareas, búsqueda, portadas y PlantUML.
-- `electron/main.cjs`: ventana, protocolo `vault://`, IPC y watcher.
+- `electron/main.cjs`: ventana, protocolo `vault://`, IPC, watcher y proceso PTY.
+- `electron/terminal-config.cjs`: lectores de foot, kitty, alacritty y ghostty, resolución del shell y tema de xterm.
+- `electron/preload.cjs`: puente `window.aether` (vault, terminal y ajustes).
 - `electron-builder.yml` y `build/icon.png`: empaquetado AppImage.
 - `_assets/aether/covers/`: portadas dentro del vault.
 

@@ -32,8 +32,27 @@ const vault = {
 contextBridge.exposeInMainWorld('aether', {
   platform: process.platform,
   vault,
+  terminal: {
+    config: () => ipcRenderer.invoke('terminal:config'),
+    start: (opts) => ipcRenderer.invoke('terminal:start', opts),
+    // Las teclas van por `send`: no hace falta esperar respuesta en cada pulsación.
+    write: (key, data) => ipcRenderer.send('terminal:write', key, data),
+    resize: (key, cols, rows) => ipcRenderer.send('terminal:resize', key, cols, rows),
+    stop: (key) => ipcRenderer.invoke('terminal:stop', key),
+    onData: (callback) => {
+      const handler = (_event, payload) => callback(payload)
+      ipcRenderer.on('terminal:data', handler)
+      return () => ipcRenderer.removeListener('terminal:data', handler)
+    },
+    onExit: (callback) => {
+      const handler = (_event, payload) => callback(payload)
+      ipcRenderer.on('terminal:exit', handler)
+      return () => ipcRenderer.removeListener('terminal:exit', handler)
+    },
+  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     setShortcuts: (shortcuts) => ipcRenderer.invoke('settings:set-shortcuts', shortcuts),
+    setTerminal: (prefs) => ipcRenderer.invoke('settings:set-terminal', prefs),
   },
 })

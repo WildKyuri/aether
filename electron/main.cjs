@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const vault = require('./vault.cjs')
+const { terminalSettings: buildTerminalSettings } = require('./terminal-config.cjs')
 
 app.setName('aether')
 
@@ -20,6 +21,35 @@ function readJson(file) {
 
 function readConfigFile() {
   return readJson(CONFIG_FILE) ?? {}
+}
+
+// Preferencias de la terminal guardadas en aether.json.
+function terminalPrefs() {
+  const cfg = readConfigFile()
+  return {
+    shell: cfg.terminal?.shell ?? cfg.shell ?? 'auto',
+    profile: cfg.terminal?.profile ?? 'auto',
+  }
+}
+
+// Configuración efectiva: shell, fuente, cursor y colores del perfil elegido.
+function terminalSettings() {
+  return buildTerminalSettings(terminalPrefs())
+}
+
+function sanitizeTerminalPrefs(input) {
+  const shell =
+    typeof input?.shell === 'string' && input.shell.trim() ? input.shell.trim() : 'auto'
+  const profiles = ['auto', 'foot', 'kitty', 'alacritty', 'ghostty', 'aether']
+  const profile = profiles.includes(input?.profile) ? input.profile : 'auto'
+  return { shell, profile }
+}
+
+function writeTerminalPrefs(input) {
+  const next = sanitizeTerminalPrefs(input)
+  const current = readConfigFile().terminal || {}
+  writeConfig({ terminal: { ...current, ...next } })
+  return next
 }
 
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.
@@ -146,6 +176,120 @@ function serveVault(request) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Terminal (PTY)                                                      */
+/* ------------------------------------------------------------------ */
+
+// node-pty es un módulo nativo. Si no carga, la app arranca igual y el
+// terminal queda deshabilitado en la interfaz.
+let pty = null
+try {
+  pty = require('node-pty')
+} catch (error) {
+  console.error('Terminal deshabilitada: node-pty no cargó:', error.message)
+}
+
+// Una sesión por clave: `main` para el dock (persiste) y `note` para el panel
+// de una nota (se cierra con el panel).
+const terminals = new Map()
+
+const clamp = (value, min, max, fallback) => {
+  const n = Number(value)
+  if (!Number.isFinite(n)) return fallback
+  return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+// Carpeta de trabajo: la que pide la interfaz (relativa al vault) o la raíz.
+function terminalCwd(rel) {
+  try {
+    const dir = rel ? vault.abs(rel) : vault.ROOT
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return dir
+  } catch {
+    /* ruta fuera del vault o inexistente: cae a la raíz */
+  }
+  return vault.ROOT || os.homedir()
+}
+
+// Arranca una sesión o reutiliza la que siga viva.
+function startTerminal(key, opts = {}, sender) {
+  if (!pty) {
+    return { ok: false, reason: 'no-pty', message: 'node-pty no está disponible en esta instalación.' }
+  }
+  const live = terminals.get(key)
+  if (live) {
+    return {
+      ok: true,
+      key,
+      pid: live.proc.pid,
+      cwd: live.cwd,
+      shell: live.shell,
+      reused: true,
+    }
+  }
+
+  const settings = terminalSettings()
+  const shell = settings.shell
+  const cwd = terminalCwd(opts.cwd)
+  const cols = clamp(opts.cols, 20, 400, 100)
+  const rows = clamp(opts.rows, 5, 200, 30)
+
+  let proc
+  try {
+    proc = pty.spawn(shell.command, shell.args, {
+      name: 'xterm-256color',
+      cols,
+      rows,
+      cwd,
+      env: {
+        ...process.env,
+        SHELL: shell.command,
+        TERM: 'xterm-256color',
+        COLORTERM: 'truecolor',
+        AETHER: '1',
+      },
+    })
+  } catch (error) {
+    console.error('No se pudo abrir la terminal:', error.message)
+    return { ok: false, reason: 'spawn', message: error.message }
+  }
+
+  const session = { proc, cwd, sender, shell: shell.name }
+  terminals.set(key, session)
+
+  // Solo la sesión vigente habla con la interfaz: la salida tardía de un
+  // proceso ya reemplazado (restart, cierre del panel) se descarta.
+  proc.onData((data) => {
+    if (terminals.get(key) !== session) return
+    if (win && !win.isDestroyed()) win.webContents.send('terminal:data', { key, data })
+  })
+
+  proc.onExit(({ exitCode, signal }) => {
+    if (terminals.get(key) !== session) return
+    terminals.delete(key)
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('terminal:exit', { key, exitCode, signal })
+    }
+  })
+
+  return { ok: true, key, pid: proc.pid, cwd, shell: shell.name, reused: false }
+}
+
+function stopTerminal(key) {
+  const session = terminals.get(key)
+  if (!session) return { ok: true, stopped: false }
+  terminals.delete(key)
+  try {
+    session.proc.kill()
+  } catch (error) {
+    console.error('No se pudo cerrar la terminal:', error.message)
+  }
+  return { ok: true, stopped: true }
+}
+
+function stopAllTerminals() {
+  for (const key of [...terminals.keys()]) stopTerminal(key)
+}
+
+/* ------------------------------------------------------------------ */
 /* IPC                                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -203,10 +347,43 @@ function registerIpc() {
     vault.invalidate()
     return { ok: true }
   })
-  ipcMain.handle('settings:get', () => ({ shortcuts: readConfigFile().shortcuts || {} }))
+  ipcMain.handle('terminal:config', () => terminalSettings())
+  ipcMain.handle('terminal:start', (event, opts) =>
+    startTerminal(String(opts?.key || 'main'), opts || {}, event.sender.id),
+  )
+  ipcMain.on('terminal:write', (_e, key, data) => {
+    terminals.get(String(key))?.proc.write(String(data))
+  })
+  ipcMain.on('terminal:resize', (_e, key, cols, rows) => {
+    const session = terminals.get(String(key))
+    if (!session) return
+    try {
+      session.proc.resize(clamp(cols, 20, 400, 100), clamp(rows, 5, 200, 30))
+    } catch (error) {
+      console.error('No se pudo redimensionar la terminal:', error.message)
+    }
+  })
+  ipcMain.handle('terminal:stop', (_e, key) => stopTerminal(String(key)))
+  ipcMain.handle('settings:get', () => {
+    const config = terminalSettings()
+    return {
+      shortcuts: readConfigFile().shortcuts || {},
+      terminal: terminalPrefs(),
+      profiles: config.profiles,
+      terminalActive: {
+        profile: config.profile,
+        shell: config.shell,
+        font: config.font,
+      },
+    }
+  })
   ipcMain.handle('settings:set-shortcuts', (_e, shortcuts) => ({
     ok: true,
     shortcuts: writeShortcuts(shortcuts),
+  }))
+  ipcMain.handle('settings:set-terminal', (_e, prefs) => ({
+    ok: true,
+    terminal: writeTerminalPrefs(prefs),
   }))
   ipcMain.handle('vault:choose', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -285,3 +462,4 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => app.quit())
+app.on('before-quit', stopAllTerminals)

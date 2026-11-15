@@ -8,6 +8,7 @@ import {
   Wallet,
   BrainCircuit,
   Lightbulb,
+  SquareTerminal,
 } from 'lucide-react'
 
 /*
@@ -116,6 +117,16 @@ export const modules = [
     palette: ['#151a0b', '#6a7a22', '#c0b040'],
     crumb: ['Finanzas'],
     group: 0,
+  },
+  {
+    id: 'terminal',
+    label: 'Terminal',
+    title: 'Terminal',
+    icon: SquareTerminal,
+    screen: 'terminal',
+    palette: ['#0a0c10', '#243040', '#5a7a90'],
+    crumb: ['Terminal'],
+    group: 1,
   },
   {
     id: 'ia',

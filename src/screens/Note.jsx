@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   CalendarDays,
   Copy,
@@ -9,9 +10,13 @@ import {
   Link2,
   ListChecks,
   MapPin,
+  SquareTerminal,
   Tag,
+  X,
 } from 'lucide-react'
 import Page from '../components/Page'
+import Terminal from '../components/Terminal'
+import { stopSession } from '../lib/terminal'
 import Banner from '../components/Banner'
 import { Empty, Loading } from '../components/Empty'
 import { useVault, useVaultData } from '../lib/vault'
@@ -57,7 +62,23 @@ export default function Note({ rel, module, onNavigate, onOpenNote }) {
   const { assets, notify } = useVault()
   const { data, loading, error } = useVaultData(() => vault.note(rel), [rel])
   const [copied, setCopied] = useState(false)
+  const [termOpen, setTermOpen] = useState(false)
   const articleRef = useRef(null)
+  const termOpenRef = useRef(false)
+  termOpenRef.current = termOpen
+
+  // Al salir de la nota se cierra el PTY del panel (la sesión `main` no se toca).
+  useEffect(
+    () => () => {
+      if (termOpenRef.current) stopSession('note')
+    },
+    [],
+  )
+
+  const closeTerminal = () => {
+    setTermOpen(false)
+    stopSession('note')
+  }
 
   const cssclasses = data
     ? Array.isArray(data.fm?.cssclasses)
@@ -260,8 +281,52 @@ export default function Note({ rel, module, onNavigate, onOpenNote }) {
               Los enlaces <Hash size={9} className="inline" /> saltan a otras notas del vault.
             </p>
           </AsideCard>
+
+          <AsideCard title="Terminal">
+            <button
+              onClick={() => (termOpen ? closeTerminal() : setTermOpen(true))}
+              className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-2 text-left text-[10.8px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <SquareTerminal size={12} className="shrink-0 text-accent/75" />
+              {termOpen ? 'Cerrar terminal' : 'Abrir en esta carpeta'}
+            </button>
+            <p className="mt-2 break-words text-[10px] leading-relaxed text-white/35">
+              Shell con el directorio de la nota:{' '}
+              <span className="font-mono text-white/55">{data.dir === '.' ? 'raíz del vault' : data.dir}</span>
+            </p>
+          </AsideCard>
         </aside>
       </div>
+
+      {termOpen &&
+        createPortal(
+          <div
+            className="fixed right-6 bottom-[96px] z-50 flex h-[min(420px,58vh)] w-[min(720px,calc(100vw-3rem))] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0d11]/95 shadow-2xl shadow-black/70 backdrop-blur-xl"
+            role="dialog"
+            aria-label="Terminal de la nota"
+          >
+            <header className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2">
+              <SquareTerminal size={13} className="shrink-0 text-accent/80" />
+              <span className="text-[11px] font-semibold text-white/80">Terminal</span>
+              <span className="min-w-0 truncate font-mono text-[10px] text-white/35">
+                {data.dir === '.' ? 'raíz del vault' : data.dir}
+              </span>
+              <button
+                onClick={closeTerminal}
+                title="Cerrar terminal"
+                className="ml-auto rounded-lg p-1.5 text-white/40 transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <X size={13} />
+              </button>
+            </header>
+            <Terminal
+              session="note"
+              cwd={data.dir === '.' ? '' : data.dir}
+              className="min-h-0 flex-1 px-2 py-1.5"
+            />
+          </div>,
+          document.body,
+        )}
     </Page>
   )
 }

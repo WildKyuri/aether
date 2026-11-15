@@ -13,6 +13,10 @@ files:
   # producción (js-yaml y argparse); React, Vite y el resto viven en
   # devDependencies y no viajan.
 asar: true
+# node-pty carga un binario nativo (pty.node): fuera del asar para poder
+# ejecutarlo desde el AppImage.
+asarUnpack:
+  - node_modules/node-pty/**
 compression: normal
 linux:
   target:
