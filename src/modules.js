@@ -198,6 +198,9 @@ export const carouselModules = modules.filter((m) => m.id !== 'inicio')
 // El dock agrupa por `group`.
 export const dockGroups = [0, 1].map((g) => modules.filter((m) => m.group === g))
 
+// Atajo de una sección del dock: Ctrl+1…9 y Ctrl+0 para la décima.
+export const dockCombo = (index) => `Ctrl+${(index + 1) % 10}`
+
 export const sectionsForOverview = modules
   .filter((m) => m.folder)
   .map((m) => ({ id: m.id, path: m.folder }))

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Folder } from 'lucide-react'
 import {
+  dockCombo,
   getModule,
   moduleForNote,
   modules,
@@ -230,6 +231,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [searchOpen, settingsOpen, shortcuts, noteMode, route.id, activeModule.id, navigate])
 
+  // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
+  // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (settingsOpen || searchOpen) return
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '')
+      if (!digit) return
+      const target = modules.find((m, i) => dockCombo(i) === `Ctrl+${digit[1]}`)
+      if (!target) return
+      e.preventDefault()
+      e.stopPropagation()
+      navigate(target.id)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [settingsOpen, searchOpen, navigate])
+
   const titleName = browse
     ? route.path.split('/').pop()
     : noteMode
@@ -302,7 +321,7 @@ export default function App() {
         />
       )
     }
-    if (noteMode) return <Note rel={noteRel} module={activeModule} onNavigate={navigate} onOpenNote={(rel) => navigate(`nota/${rel}`)} />
+    if (noteMode) return <Note rel={noteRel} module={activeModule} onNavigate={navigate} onOpenNote={(rel) => navigate(`nota/${rel}`)} shortcuts={shortcuts} keysActive={!searchOpen && !settingsOpen} />
     switch (activeModule.screen) {
       case 'home':
         return (

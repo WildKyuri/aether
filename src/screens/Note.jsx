@@ -17,6 +17,7 @@ import {
 import Page from '../components/Page'
 import Terminal from '../components/Terminal'
 import { stopSession } from '../lib/terminal'
+import { formatCombo, comboParts, matches } from '../lib/shortcuts'
 import Banner from '../components/Banner'
 import { Empty, Loading } from '../components/Empty'
 import { useVault, useVaultData } from '../lib/vault'
@@ -58,7 +59,7 @@ function AsideCard({ title, children }) {
   )
 }
 
-export default function Note({ rel, module, onNavigate, onOpenNote }) {
+export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, keysActive = true }) {
   const { assets, notify } = useVault()
   const { data, loading, error } = useVaultData(() => vault.note(rel), [rel])
   const [copied, setCopied] = useState(false)
@@ -79,6 +80,41 @@ export default function Note({ rel, module, onNavigate, onOpenNote }) {
     setTermOpen(false)
     stopSession('note')
   }
+
+  const combo = shortcuts?.noteTerminal
+
+  // Atajo configurable para abrir o cerrar la terminal de la nota. Se permite
+  // incluso con el foco dentro del panel: es un interruptor de la interfaz.
+  useEffect(() => {
+    if (!keysActive || !combo) return undefined
+    const onKey = (event) => {
+      const inTerminal = !!event.target?.closest?.('.aether-term')
+      if (!inTerminal) {
+        const tag = event.target?.tagName
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          event.target?.isContentEditable
+        ) {
+          return
+        }
+      }
+      if (!matches(event, combo)) return
+      // Dentro de la terminal solo se permiten combinaciones con modificador:
+      // una tecla suelta (o con Shift) debe escribir en el shell.
+      if (inTerminal) {
+        const { mods } = comboParts(combo)
+        if (!mods.ctrl && !mods.alt && !mods.meta) return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      if (termOpen) closeTerminal()
+      else setTermOpen(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [combo, keysActive, termOpen])
 
   const cssclasses = data
     ? Array.isArray(data.fm?.cssclasses)
@@ -288,7 +324,14 @@ export default function Note({ rel, module, onNavigate, onOpenNote }) {
               className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-2 text-left text-[10.8px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
             >
               <SquareTerminal size={12} className="shrink-0 text-accent/75" />
-              {termOpen ? 'Cerrar terminal' : 'Abrir en esta carpeta'}
+              <span className="min-w-0 flex-1 truncate">
+                {termOpen ? 'Cerrar terminal' : 'Abrir en esta carpeta'}
+              </span>
+              {combo ? (
+                <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-white/45">
+                  {formatCombo(combo)}
+                </span>
+              ) : null}
             </button>
             <p className="mt-2 break-words text-[10px] leading-relaxed text-white/35">
               Shell con el directorio de la nota:{' '}

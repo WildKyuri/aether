@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { dockGroups } from '../modules'
+import { dockCombo, dockGroups } from '../modules'
 
 export default function Dock({ active, onSelect, badges = {} }) {
   return (
@@ -8,17 +8,19 @@ export default function Dock({ active, onSelect, badges = {} }) {
         {dockGroups.map((group, gi) => (
           <div key={gi} className="flex items-center gap-1">
             {gi > 0 && <span className="mx-1 h-9 w-px bg-white/10" />}
-            {group.map((m) => {
+            {group.map((m, mi) => {
               const Icon = m.icon
               const on = m.id === active
               const badge = badges[m.id]
+              // Posición dentro de dockGroups, que conserva el orden de modules.
+              const index = dockGroups.slice(0, gi).reduce((n, g) => n + g.length, 0) + mi
               return (
                 <motion.button
                   key={m.id}
                   whileHover={{ y: -2 }}
                   whileTap={{ scale: 0.96 }}
                   onClick={() => onSelect(m.id)}
-                  title={m.title ?? m.label}
+                  title={`${m.title ?? m.label} (${dockCombo(index)})`}
                   className={`relative flex h-[47px] w-[58px] flex-col items-center justify-center gap-[5px] rounded-[14px] border text-[9px] font-semibold tracking-[0.01em] transition-colors ${
                     on
                       ? 'border-white/20 bg-white/12 text-white shadow-lg shadow-black/25'

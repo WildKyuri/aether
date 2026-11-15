@@ -88,7 +88,8 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 
 - La terminal del dock ocupa la página completa; la de la nota es un panel flotante abajo a la derecha, encima del dock.
 - El proceso vive en el proceso principal de Electron; el renderer solo pinta y reenvía teclas. Al desmontar la vista no se pierde la sesión del dock: el búfer de 200 KB se repinta al volver.
-- Con el foco dentro de la terminal, los atajos globales (`Esc`, `Ctrl+K`, `/`, `Ctrl+,`) no se disparan: las teclas van al shell. Para salir, usa el dock o la X del panel.
+- Con el foco dentro de la terminal, los atajos globales (`Esc`, `Ctrl+K`, `/`, `Ctrl+,`) no se disparan: las teclas van al shell. Las excepciones son `Ctrl+1…0` (secciones del dock) y el atajo de la terminal de la nota, que son de la interfaz. Para salir del dock, usa el dock o la X del panel.
+- La terminal de la nota se abre y cierra con un atajo configurable (`Ctrl+Shift+T` por defecto); la tarjeta bajo «Atajos» muestra la combinación.
 - `node-pty` es una dependencia de producción y viaja en el AppImage desempaquetada del asar (`asarUnpack` en `electron-builder.yml`), porque carga `pty.node`.
 - Shell y apariencia salen del **perfil de terminal** elegido en Configuración. El perfil se lee al abrir cada sesión, así que un cambio se nota al abrir o reiniciar la terminal; las sesiones abiertas conservan su shell.
 - Perfiles: **foot** (`foot.ini`), **kitty** (`kitty.conf`), **alacritty** (`alacritty.toml`), **ghostty** (`config`) y **Aether** (tema propio, sin archivo). **Automático** usa el primero que exista en ese orden.
@@ -100,9 +101,11 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los cinco atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los seis atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
 
 **Terminal** tiene dos selectores: shell (`Automático`, `fish`, `bash`, `zsh` u `Otro…` con un comando libre, por ejemplo `/usr/bin/zsh -l`) y apariencia (`Automático`, foot, kitty, alacritty, ghostty o Aether). Los perfiles sin archivo aparecen como «sin configurar» y caen al tema de Aether. Debajo se muestra lo que está en uso: shell, perfil y fuente. Se guarda en `terminal: { shell, profile }` dentro de `~/.config/aether.json` y se aplica al abrir o reiniciar la terminal.
+
+Los fijos incluyen `Ctrl+1…9` y `Ctrl+0`: saltan a las secciones del dock en su orden (Inicio, Tareas, Uni, Dev, Ventas, Bandeja, Finanzas, Terminal, La IA y Aprendido). Funcionan también con el foco en la terminal y no se pueden reasignar.
 
 El registro está en `src/lib/shortcuts.js` y el modal en `src/components/Settings.jsx`; las opciones futuras se añaden ahí. No hay menú de aplicación, así que la app no trae `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
 

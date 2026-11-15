@@ -150,7 +150,7 @@ export default function Settings({
             <Settings2 size={16} className="text-accent" />
             <div>
               <h2 className="font-display text-[14px] font-bold tracking-wide">Configuración</h2>
-              <p className="text-[11px] text-white/45">Vault y atajos</p>
+              <p className="text-[11px] text-white/45">Vault, terminal y atajos</p>
             </div>
           </div>
           <button

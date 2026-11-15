@@ -37,12 +37,20 @@ export const SHORTCUT_ACTIONS = [
     def: 'Enter',
     scope: 'home',
   },
+  {
+    id: 'noteTerminal',
+    label: 'Abrir o cerrar la terminal de la nota',
+    where: 'Dentro de una nota',
+    def: 'Ctrl+Shift+T',
+    scope: 'note',
+  },
 ]
 
 // Teclas que no se pueden reasignar: son parte del control o del sistema.
 export const FIXED_SHORTCUTS = [
   { label: 'Cerrar búsqueda, volver atrás, cerrar configuración', where: 'Global', keys: 'Escape' },
   { label: 'Abrir o cerrar configuración', where: 'Global', keys: 'Ctrl+,' },
+  { label: 'Ir a la sección del dock (1–9, 0)', where: 'Global', keys: ['Ctrl+1', '…', 'Ctrl+0'] },
   { label: 'Mover el cursor por los resultados', where: 'Búsqueda', keys: ['ArrowUp', 'ArrowDown'] },
   { label: 'Abrir la nota seleccionada', where: 'Búsqueda', keys: 'Enter' },
   { label: 'Añadir tarea o guardar la edición', where: 'Tareas', keys: 'Enter' },
@@ -171,10 +179,12 @@ export function validateCombo(actionId, combo, shortcuts) {
   if (!NAMED_KEYS.has(key) && key.length !== 1) return 'Esa tecla no se puede usar.'
   if (RESERVED.has(combo)) return 'Esa combinación está fija en la app.'
   if (key === 'Escape' || key === 'Tab') return 'Esa tecla está fija en la app.'
+  if (/^(Ctrl|Meta)\+\d$/.test(combo)) return 'Los números con Ctrl están fijos para el dock.'
 
   const hasMod = mods.ctrl || mods.alt || mods.shift || mods.meta
   if (!hasMod && !BARE_OK.has(key) && !/^F\d{1,2}$/.test(key)) {
     if (action.scope === 'global') return 'Para un atajo global hace falta Ctrl, Alt o Meta.'
+    if (action.scope === 'note') return 'Para este atajo hace falta Ctrl, Alt o Meta.'
     if (/^[A-Za-z0-9]$/.test(key)) return 'Una letra o número suelto se pulsaría sin querer.'
   }
 
