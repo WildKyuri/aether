@@ -290,6 +290,8 @@ export default function ImageViewer({ rel, onNavigate, keysActive = true }) {
                 <img
                   src={assetUrl(m.rel)}
                   alt=""
+                  loading="lazy"
+                  decoding="async"
                   draggable={false}
                   className="h-full w-full object-cover"
                 />

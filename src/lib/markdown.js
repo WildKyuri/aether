@@ -1,7 +1,5 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
-import katex from 'katex'
-import 'katex/contrib/mhchem'
 import { IMAGE_RE, VIDEO_RE } from './api'
 
 const esc = (s = '') =>
@@ -242,15 +240,9 @@ function protectMath(text, store) {
 function mathNode(entry) {
   const span = document.createElement('span')
   span.className = entry.display ? 'md-math md-math-display' : 'md-math'
-  try {
-    span.innerHTML = katex.renderToString(entry.latex, {
-      displayMode: entry.display,
-      throwOnError: false,
-      strict: 'ignore',
-      trust: true,
-      output: 'html',
-    })
-  } catch (error) {
+  if (entry.html && !entry.error) {
+    span.innerHTML = entry.html
+  } else {
     span.className = 'md-math md-math-error'
     span.textContent = entry.latex
   }
@@ -509,13 +501,7 @@ function applyCornell(root) {
   }
 }
 
-export function renderMarkdown(text, assets = null, options = {}) {
-  const math = []
-  const source = protectMath(
-    expandColumns(String(text || '').replace(/%%[\s\S]*?%%/g, '')),
-    math
-  )
-  const html = marked.parse(source, { async: false })
+function finalizeMarkdown(html, math, assets, options) {
   const clean = DOMPurify.sanitize(html, {
     ADD_TAGS: ['video', 'source', 'details', 'summary'],
     ADD_ATTR: ['target', 'rel', 'controls', 'muted', 'loop', 'playsinline', 'data-embed', 'data-wikilink', 'data-heading'],
@@ -529,13 +515,18 @@ export function renderMarkdown(text, assets = null, options = {}) {
     let rel = img.getAttribute('data-embed')
     if (!rel) {
       const src = img.getAttribute('src') || ''
-      if (/^https?:/i.test(src) || src.startsWith('vault://')) continue
+      if (/^https?:/i.test(src) || src.startsWith('vault://')) {
+        img.setAttribute('loading', 'lazy')
+        img.setAttribute('decoding', 'async')
+        continue
+      }
       rel = decodeURIComponent(src.split('/').pop() || '')
     }
     const found = assets?.images?.[rel.toLowerCase()] || assets?.images?.[rel.split('/').pop()?.toLowerCase()]
     if (found) {
       img.setAttribute('src', `vault://asset/${found.split('/').map(encodeURIComponent).join('/')}`)
       img.setAttribute('loading', 'lazy')
+      img.setAttribute('decoding', 'async')
     } else {
       img.setAttribute('alt', `Imagen no encontrada: ${rel}`)
       img.classList.add('md-missing')
@@ -546,7 +537,10 @@ export function renderMarkdown(text, assets = null, options = {}) {
   for (const video of root.querySelectorAll('video[data-embed]')) {
     const rel = video.getAttribute('data-embed')
     const found = assets?.images?.[rel.toLowerCase()] || assets?.images?.[rel.split('/').pop()?.toLowerCase()]
-    if (found) video.setAttribute('src', `vault://asset/${found.split('/').map(encodeURIComponent).join('/')}`)
+    if (found) {
+      video.setAttribute('src', `vault://asset/${found.split('/').map(encodeURIComponent).join('/')}`)
+      video.setAttribute('preload', 'metadata')
+    }
   }
 
   for (const link of root.querySelectorAll('[data-wikilink]')) {
@@ -556,4 +550,57 @@ export function renderMarkdown(text, assets = null, options = {}) {
   }
 
   return root.innerHTML
+}
+
+function parseInWorker(source, math, signal) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./markdown.worker.js', import.meta.url), {
+      type: 'module',
+      name: 'aether-markdown',
+    })
+    const id = crypto.randomUUID()
+    const stop = () => worker.terminate()
+    const abort = () => {
+      stop()
+      reject(new DOMException('Render cancelado', 'AbortError'))
+    }
+    if (signal?.aborted) {
+      abort()
+      return
+    }
+    signal?.addEventListener('abort', abort, { once: true })
+    worker.onmessage = (event) => {
+      if (event.data?.id !== id) return
+      signal?.removeEventListener('abort', abort)
+      stop()
+      if (event.data.error) reject(new Error(event.data.error))
+      else resolve(event.data)
+    }
+    worker.onerror = (event) => {
+      signal?.removeEventListener('abort', abort)
+      stop()
+      reject(new Error(event.message || 'El worker de Markdown falló'))
+    }
+    worker.postMessage({ id, source, math })
+  })
+}
+
+export async function renderMarkdown(text, assets = null, options = {}) {
+  const math = []
+  const source = protectMath(
+    expandColumns(String(text || '').replace(/%%[\s\S]*?%%/g, '')),
+    math
+  )
+  const useWorker = source.length >= 20_000 || math.length >= 40
+  if (math.length) await import('katex/dist/katex.min.css')
+  if (useWorker) {
+    const parsed = await parseInWorker(source, math, options.signal)
+    return finalizeMarkdown(parsed.html, parsed.math, assets, options)
+  }
+  const html = marked.parse(source, { async: false })
+  const renderedMath = math.length
+    ? (await import('./katex-render.js')).renderMathEntries(math)
+    : math
+  if (options.signal?.aborted) throw new DOMException('Render cancelado', 'AbortError')
+  return finalizeMarkdown(html, renderedMath, assets, options)
 }

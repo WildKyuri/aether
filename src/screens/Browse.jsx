@@ -119,6 +119,7 @@ function ImageCard({ item, onOpen }) {
           src={assetUrl(item.rel)}
           alt=""
           loading="lazy"
+          decoding="async"
           draggable={false}
           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
         />

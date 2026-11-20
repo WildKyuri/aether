@@ -29,6 +29,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.aether-opaque .glass,
+.aether-opaque .note-panel,
+.aether-opaque [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+}
+
 ::selection {
   background: rgba(242, 181, 150, 0.28);
   color: #fff;

@@ -60,5 +60,6 @@ contextBridge.exposeInMainWorld('aether', {
     get: () => ipcRenderer.invoke('settings:get'),
     setShortcuts: (shortcuts) => ipcRenderer.invoke('settings:set-shortcuts', shortcuts),
     setTerminal: (prefs) => ipcRenderer.invoke('settings:set-terminal', prefs),
+    setAppearance: (prefs) => ipcRenderer.invoke('settings:set-appearance', prefs),
   },
 })

@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, shell, protocol, ipcMain } = require('
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { Readable } = require('node:stream')
 const vault = require('./vault.cjs')
 const commandActions = require('./command-actions.cjs')
 const { terminalSettings: buildTerminalSettings } = require('./terminal-config.cjs')
@@ -50,6 +51,23 @@ function writeTerminalPrefs(input) {
   const next = sanitizeTerminalPrefs(input)
   const current = readConfigFile().terminal || {}
   writeConfig({ terminal: { ...current, ...next } })
+  return next
+}
+
+function sanitizeAppearance(input) {
+  return {
+    carouselAutoplay: input?.carouselAutoplay === true,
+    transparency: input?.transparency !== false,
+  }
+}
+
+function appearancePrefs() {
+  return sanitizeAppearance(readConfigFile().appearance)
+}
+
+function writeAppearancePrefs(input) {
+  const next = sanitizeAppearance(input)
+  writeConfig({ appearance: next })
   return next
 }
 
@@ -166,10 +184,41 @@ function serveVault(request) {
     const url = new URL(request.url)
     const rel = decodeURIComponent(url.pathname.replace(/^\//, ''))
     const absolute = vault.abs(rel)
-    const data = fs.readFileSync(absolute)
+    const stat = fs.statSync(absolute)
     const type = MIME[path.extname(absolute).toLowerCase()] || 'application/octet-stream'
-    return new Response(data, {
-      headers: { 'content-type': type, 'cache-control': 'no-cache' },
+    const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get('range') || '')
+    let start = 0
+    let end = Math.max(0, stat.size - 1)
+    let status = 200
+    if (range) {
+      if (!range[1] && range[2]) {
+        const suffix = Math.max(0, Number(range[2]))
+        start = Math.max(0, stat.size - suffix)
+      } else {
+        start = range[1] ? Number(range[1]) : 0
+        end = range[2] ? Math.min(Number(range[2]), end) : end
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end) {
+        return new Response(null, {
+          status: 416,
+          headers: { 'content-range': `bytes */${stat.size}` },
+        })
+      }
+      status = 206
+    }
+    const body =
+      request.method === 'HEAD'
+        ? null
+        : Readable.toWeb(fs.createReadStream(absolute, { start, end }))
+    return new Response(body, {
+      status,
+      headers: {
+        'content-type': type,
+        'content-length': String(end - start + 1),
+        'accept-ranges': 'bytes',
+        ...(status === 206 ? { 'content-range': `bytes ${start}-${end}/${stat.size}` } : {}),
+        'cache-control': 'no-cache',
+      },
     })
   } catch (error) {
     return new Response(`No encontrado: ${error.message}`, { status: 404 })
@@ -381,6 +430,7 @@ function registerIpc() {
     return {
       shortcuts: readConfigFile().shortcuts || {},
       terminal: terminalPrefs(),
+      appearance: appearancePrefs(),
       profiles: config.profiles,
       terminalActive: {
         profile: config.profile,
@@ -396,6 +446,10 @@ function registerIpc() {
   ipcMain.handle('settings:set-terminal', (_e, prefs) => ({
     ok: true,
     terminal: writeTerminalPrefs(prefs),
+  }))
+  ipcMain.handle('settings:set-appearance', (_e, prefs) => ({
+    ok: true,
+    appearance: writeAppearancePrefs(prefs),
   }))
   ipcMain.handle('vault:choose', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -438,17 +492,29 @@ async function sweepTasks() {
 }
 
 let watchTimer
+const pendingVaultChanges = new Set()
 function watchVault() {
   try {
     fs.watch(vault.ROOT, { recursive: true }, (_event, filename) => {
       if (!filename) return
       if (String(filename).startsWith('.obsidian') || String(filename).includes('.aether-')) return
+      pendingVaultChanges.add(String(filename))
       clearTimeout(watchTimer)
-      watchTimer = setTimeout(() => {
-        vault.invalidate()
-        if (win && !win.isDestroyed()) win.webContents.send('vault:changed', String(filename))
-        const name = String(filename)
-        if (name === 'Tareas.md' || name.endsWith('/Tareas.md')) sweepTasks()
+      watchTimer = setTimeout(async () => {
+        const changes = [...pendingVaultChanges]
+        pendingVaultChanges.clear()
+        try {
+          for (const changed of changes) await vault.update(changed)
+        } catch (error) {
+          console.error('Actualización incremental del vault:', error.message)
+          vault.invalidate()
+        }
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('vault:changed', changes.at(-1) || '')
+        }
+        if (changes.some((name) => name === 'Tareas.md' || name.endsWith('/Tareas.md'))) {
+          sweepTasks()
+        }
       }, 280)
     })
   } catch (error) {

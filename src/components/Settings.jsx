@@ -38,6 +38,23 @@ function Select({ label, value, onChange, children, note }) {
   )
 }
 
+function Toggle({ label, note, checked, onChange }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2.5 transition-colors hover:bg-white/[0.04]">
+      <span className="min-w-0">
+        <span className="block text-[12.5px] text-white/90">{label}</span>
+        <span className="block text-[10.5px] leading-relaxed text-white/40">{note}</span>
+      </span>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-4 w-4 shrink-0 accent-[#f2b596]"
+      />
+    </label>
+  )
+}
+
 export default function Settings({
   open,
   onClose,
@@ -50,6 +67,8 @@ export default function Settings({
   terminalProfiles = [],
   terminalActive,
   onTerminalChange,
+  appearance,
+  onAppearanceChange,
 }) {
   const [recording, setRecording] = useState(null)
   const [error, setError] = useState('')
@@ -150,7 +169,7 @@ export default function Settings({
             <Settings2 size={16} className="text-accent" />
             <div>
               <h2 className="font-display text-[14px] font-bold tracking-wide">Configuración</h2>
-              <p className="text-[11px] text-white/45">Vault, terminal y atajos</p>
+              <p className="text-[11px] text-white/45">Vault, apariencia, terminal y atajos</p>
             </div>
           </div>
           <button
@@ -243,7 +262,29 @@ export default function Settings({
             </p>
           </div>
 
-          <div className="mb-3 flex items-baseline justify-between">
+          <h3 className="mb-2 mt-5 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/40">
+            Apariencia y rendimiento
+          </h3>
+          <div className="rounded-xl border border-white/[0.07] py-1">
+            <Toggle
+              label="Avance automático del carrusel"
+              note="Desactivado, las tarjetas solo cambian con flechas, puntos o teclado."
+              checked={appearance?.carouselAutoplay === true}
+              onChange={(carouselAutoplay) =>
+                onAppearanceChange?.({ ...appearance, carouselAutoplay })
+              }
+            />
+            <Toggle
+              label="Transparencia y desenfoque"
+              note="Al desactivarlo usa fondos opacos y evita los filtros más costosos."
+              checked={appearance?.transparency !== false}
+              onChange={(transparency) =>
+                onAppearanceChange?.({ ...appearance, transparency })
+              }
+            />
+          </div>
+
+          <div className="mb-3 mt-5 flex items-baseline justify-between">
             <h3 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/40">
               Editables
             </h3>

@@ -12,7 +12,15 @@ import { matches } from '../lib/shortcuts'
 const RATIO = 2.23
 const SIDE_SCALE = 0.86
 
-export default function Home({ overview, loading, onOpen, onNavigate, shortcuts, keysActive = true }) {
+export default function Home({
+  overview,
+  loading,
+  onOpen,
+  onNavigate,
+  shortcuts,
+  keysActive = true,
+  carouselAutoplay = false,
+}) {
   const [index, setIndex] = useState(0)
   const [paused, setPaused] = useState(false)
   const [box, setBox] = useState({ w: 0, h: 0 })
@@ -73,12 +81,12 @@ export default function Home({ overview, loading, onOpen, onNavigate, shortcuts,
   }, [])
 
   useEffect(() => {
-    if (!config.carouselSeconds || paused || total < 2) return
+    if (!carouselAutoplay || !config.carouselSeconds || paused || total < 2) return
     const id = window.setInterval(() => {
       if (!hover.current && document.visibilityState === 'visible') setIndex((i) => (i + 1) % total)
     }, config.carouselSeconds * 1000)
     return () => window.clearInterval(id)
-  }, [paused, total])
+  }, [carouselAutoplay, paused, total])
 
   useEffect(() => {
     if (!keysActive) return
@@ -130,6 +138,7 @@ export default function Home({ overview, loading, onOpen, onNavigate, shortcuts,
             {items.map((m, i) => {
               const off = ((i - index + total + total / 2) % total) - total / 2
               const abs = Math.abs(off)
+              if (abs > 1) return null
               const active = off === 0
               const cover = covers[m.cover]
               const hint = m.hint
@@ -159,7 +168,11 @@ export default function Home({ overview, loading, onOpen, onNavigate, shortcuts,
                       transition: 'filter .65s, transform .65s',
                     }}
                   >
-                    {cover ? <Cover rel={cover} position={m.coverPos} /> : <Scene module={m} />}
+                    {cover ? (
+                      <Cover rel={cover} position={m.coverPos} animate={active} active={active} />
+                    ) : (
+                      <Scene module={m} />
+                    )}
                   </div>
 
                   <div className="absolute inset-0 bg-linear-to-t from-black/60 via-black/8 to-transparent" />

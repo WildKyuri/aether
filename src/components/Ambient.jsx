@@ -6,13 +6,18 @@ const alpha = (a) => Math.round(a * 255).toString(16).padStart(2, '0')
 
 // Fondo de la ventana: base translúcida (deja pasar el blur de Hyprland),
 // la portada de la sección muy desenfocada y un tinte de su paleta.
-export default function Ambient({ module, covers = {} }) {
+export default function Ambient({ module, covers = {}, transparency = true }) {
   const [, a, b] = module.palette
   const cover = module.cover ? covers[module.cover] : null
 
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden">
-      <div className="absolute inset-0" style={{ background: `#080a0d${alpha(config.windowOpacity)}` }} />
+      <div
+        className="absolute inset-0"
+        style={{
+          background: transparency ? `#080a0d${alpha(config.windowOpacity)}` : '#080a0d',
+        }}
+      />
 
       <AnimatePresence initial={false}>
         <motion.div
@@ -23,7 +28,7 @@ export default function Ambient({ module, covers = {} }) {
           exit={{ opacity: 0 }}
           transition={{ duration: 0.9 }}
         >
-          {cover && (
+          {cover && transparency && (
             <div
               className="absolute -inset-[12%] scale-110 blur-[70px] saturate-[1.15]"
               style={{ backgroundImage: `url(${assetUrl(cover)})`, backgroundSize: 'cover', backgroundPosition: 'center' }}

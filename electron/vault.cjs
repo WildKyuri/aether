@@ -67,19 +67,17 @@ const baseName = (p) => path.basename(p).replace(MD, '')
 /* ------------------------------------------------------------------ */
 
 let indexCache = null
-let indexAt = 0
 let linkCache = null
 let contentCache = null
 
 function invalidate() {
   indexCache = null
-  indexAt = 0
   linkCache = null
   contentCache = null
 }
 
 async function walkIndex() {
-  if (indexCache && Date.now() - indexAt < 1200) return indexCache
+  if (indexCache) return indexCache
 
   const notes = []
   const folders = []
@@ -145,8 +143,130 @@ async function walkIndex() {
   }
 
   indexCache = { notes, folders, images, total: notes.length }
-  indexAt = Date.now()
   return indexCache
+}
+
+function refreshFolderStats(index) {
+  const counts = new Map()
+  const latest = new Map()
+  for (const note of index.notes) {
+    let dir = note.dir
+    while (dir) {
+      counts.set(dir, (counts.get(dir) || 0) + 1)
+      latest.set(dir, Math.max(latest.get(dir) || 0, note.mtimeMs))
+      if (dir === '.') break
+      dir = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '.'
+    }
+  }
+  for (const folder of index.folders) {
+    folder.count = counts.get(folder.rel) || 0
+    folder.mtimeMs = latest.get(folder.rel) || 0
+  }
+  index.total = index.notes.length
+}
+
+function removeLinkSource(rel) {
+  if (!linkCache) return
+  for (const [key, sources] of linkCache) {
+    const next = sources.filter((source) => source !== rel)
+    if (next.length) linkCache.set(key, next)
+    else linkCache.delete(key)
+  }
+}
+
+function addLinksFromRaw(rel, raw) {
+  if (!linkCache) return
+  const re = /\[\[([^\]|#]+)/g
+  let match
+  while ((match = re.exec(raw))) {
+    const key = match[1].trim().replace(MD, '').toLowerCase()
+    if (!key) continue
+    if (!linkCache.has(key)) linkCache.set(key, [])
+    const sources = linkCache.get(key)
+    if (!sources.includes(rel)) sources.push(rel)
+  }
+}
+
+async function update(rel) {
+  if (!indexCache) return { updated: false, reason: 'cold' }
+  const normalized = norm(rel)
+  if (!normalized || normalized === '.') {
+    invalidate()
+    return { updated: false, reason: 'root' }
+  }
+
+  const absolute = abs(normalized)
+  let stat = null
+  try {
+    stat = await fsp.stat(absolute)
+  } catch {
+    /* eliminado o movido */
+  }
+  if (stat?.isDirectory() || (!stat && !path.extname(normalized))) {
+    invalidate()
+    return { updated: false, reason: 'directory' }
+  }
+
+  if (MD.test(normalized)) {
+    const at = indexCache.notes.findIndex((item) => item.rel === normalized)
+    if (!stat?.isFile()) {
+      if (at >= 0) indexCache.notes.splice(at, 1)
+      if (contentCache) contentCache = contentCache.filter((row) => row.rel !== normalized)
+      removeLinkSource(normalized)
+      refreshFolderStats(indexCache)
+      return { updated: at >= 0, removed: true }
+    }
+
+    const note = {
+      rel: normalized,
+      name: baseName(normalized),
+      dir: relOf(path.dirname(absolute)) || '.',
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+    }
+    if (at >= 0) indexCache.notes[at] = note
+    else indexCache.notes.push(note)
+    refreshFolderStats(indexCache)
+
+    if (contentCache || linkCache) {
+      try {
+        const raw = await fsp.readFile(absolute, 'utf8')
+        if (contentCache) {
+          const { body } = splitFrontmatter(raw)
+          const row = { ...note, text: plain(body).toLowerCase() }
+          const contentAt = contentCache.findIndex((item) => item.rel === normalized)
+          if (contentAt >= 0) contentCache[contentAt] = row
+          else contentCache.push(row)
+        }
+        removeLinkSource(normalized)
+        addLinksFromRaw(normalized, raw)
+      } catch {
+        /* el siguiente evento o refresco completo lo reconstruirá */
+      }
+    }
+    return { updated: true, added: at < 0 }
+  }
+
+  if (IMAGE.test(normalized) || VIDEO.test(normalized) || PDF.test(normalized)) {
+    const at = indexCache.images.findIndex((item) => item.rel === normalized)
+    if (!stat?.isFile()) {
+      if (at >= 0) indexCache.images.splice(at, 1)
+      return { updated: at >= 0, removed: true }
+    }
+    const item = {
+      rel: normalized,
+      name: path.basename(normalized),
+      kind: PDF.test(normalized) ? 'pdf' : VIDEO.test(normalized) ? 'video' : 'image',
+      dir: relOf(path.dirname(absolute)) || '.',
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+    }
+    if (at >= 0) indexCache.images[at] = item
+    else indexCache.images.push(item)
+    return { updated: true, added: at < 0 }
+  }
+
+  return { updated: false, reason: 'ignored' }
 }
 
 async function coverMap() {
@@ -643,7 +763,7 @@ async function sweepTasks({ now = Date.now() } = {}) {
   for (const task of expired) delete state.completed[task.id]
   state.removed = [...state.removed, ...removed.map((line) => ({ at, line }))].slice(-120)
   await writeTaskState(state)
-  invalidate()
+  await update(rel)
   return { removed: removed.length, changed: true, retry: false }
 }
 
@@ -685,7 +805,7 @@ async function addTask(task) {
   }
   lines.splice(insertAt, 0, taskLine(task))
   await writeAtomic(absolute, lines.join('\n'))
-  invalidate()
+  await update(rel)
   return tasks()
 }
 
@@ -706,7 +826,7 @@ async function toggleTask(line, done, expect) {
   }
   lines[i] = done ? current.replace(/\[ \]/, '[x]') : current.replace(/\[[xX]\]/, '[ ]')
   await writeAtomic(absolute, lines.join('\n'))
-  invalidate()
+  await update(rel)
   await sweepTasks()
   return tasks()
 }
@@ -798,7 +918,7 @@ async function updateTask(line, patch = {}) {
     }
   }
 
-  invalidate()
+  await update(rel)
   return tasks()
 }
 
@@ -909,7 +1029,7 @@ async function saveNote(rel, content) {
     /* nota nueva */
   }
   await writeAtomic(absolute, content)
-  invalidate()
+  await update(norm(rel))
   return { ok: true, rel: norm(rel) }
 }
 
@@ -1078,6 +1198,7 @@ module.exports = {
   ROOT,
   abs,
   invalidate,
+  update,
   rootInfo,
   list,
   note,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   CalendarDays,
@@ -64,6 +64,9 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
   const { data, loading, error } = useVaultData(() => vault.note(rel), [rel])
   const [copied, setCopied] = useState(false)
   const [termOpen, setTermOpen] = useState(false)
+  const [body, setBody] = useState('')
+  const [rendering, setRendering] = useState(false)
+  const [renderError, setRenderError] = useState(null)
   const articleRef = useRef(null)
   const termOpenRef = useRef(false)
   termOpenRef.current = termOpen
@@ -126,9 +129,31 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
   const cornell = cssclasses.includes('cornell-note')
   const theme = cssclasses.map((c) => THEME[c]).find(Boolean)
 
-  const body = useMemo(() => {
-    if (!data) return ''
-    return renderMarkdown(stripLeadingTitle(data.body, data.title), assets, { cornell })
+  useEffect(() => {
+    if (!data) {
+      setBody('')
+      return undefined
+    }
+    const controller = new AbortController()
+    setBody('')
+    setRendering(true)
+    setRenderError(null)
+    renderMarkdown(stripLeadingTitle(data.body, data.title), assets, {
+      cornell,
+      signal: controller.signal,
+    })
+      .then((html) => {
+        if (!controller.signal.aborted) setBody(html)
+      })
+      .catch((error) => {
+        if (error?.name !== 'AbortError' && !controller.signal.aborted) {
+          setRenderError(error)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRendering(false)
+      })
+    return () => controller.abort()
   }, [data, assets, cornell])
 
   // KaTeX ya viene en el HTML; TikZ y PlantUML necesitan montarse después.
@@ -148,6 +173,14 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     return (
       <Page>
         <Empty icon={FileText}>No se pudo abrir la nota: {error?.message || rel}</Empty>
+      </Page>
+    )
+  }
+
+  if (renderError) {
+    return (
+      <Page>
+        <Empty icon={FileText}>No se pudo procesar la nota: {renderError.message}</Empty>
       </Page>
     )
   }
@@ -222,13 +255,19 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
       </Banner>
 
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4">
-        <article
-          ref={articleRef}
-          onClick={handleContentClick}
-          className={`md-body note-panel min-w-0 rounded-2xl px-8 py-7${cornell ? ' cornell-note' : ''}`}
-          style={cornell && theme ? { '--cornell-accent': theme } : undefined}
-          dangerouslySetInnerHTML={{ __html: body }}
-        />
+        {rendering && !body ? (
+          <div className="note-panel min-w-0 rounded-2xl px-8 py-7">
+            <Loading label="Procesando Markdown…" />
+          </div>
+        ) : (
+          <article
+            ref={articleRef}
+            onClick={handleContentClick}
+            className={`md-body note-panel min-w-0 rounded-2xl px-8 py-7${cornell ? ' cornell-note' : ''}`}
+            style={cornell && theme ? { '--cornell-accent': theme } : undefined}
+            dangerouslySetInnerHTML={{ __html: body }}
+          />
+        )}
 
         <aside className="sticky top-0 flex flex-col gap-3">
           <AsideCard title="Detalles">

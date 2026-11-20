@@ -4,7 +4,7 @@ Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailw
 
 La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
 
-El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. TikZ va embebido en `public/tikzjax.js`; PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
+El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. KaTeX solo se importa al encontrar fórmulas; TikZ carga `public/tikzjax.js` al encontrar su primer bloque y PlantUML solo se ejecuta cuando la nota lo requiere. PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
 
 ## Instalar
 
@@ -144,7 +144,16 @@ La exportación reutiliza `~/.config/fish/functions/oexport.fish` sin modificarl
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los siete atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los siete atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal` y `shortcuts` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
+
+## Rendimiento
+
+- Las pantallas y modales se cargan con `React.lazy()` al abrirlos. Terminal, nota, KaTeX, búsqueda y visores no forman parte del bundle inicial.
+- Inicio monta únicamente la tarjeta activa y sus dos laterales; los vídeos laterales quedan pausados.
+- El índice del vault permanece en memoria y se actualiza por archivo. Solo un cambio de carpeta obliga a recorrer de nuevo la estructura.
+- Las notas complejas usan un Web Worker temporal para `marked` y KaTeX; cambiar de nota cancela el trabajo obsoleto.
+- Imágenes y miniaturas cargan de forma diferida. `vault://` sirve imágenes y PDF por stream y admite rangos.
+- El bundle principal pasó de 1.21 MB a unos 393 KB. En la medición del equipo RTX, Inicio pasó de 36–37 % a 10 % de GPU con transparencia; en modo opaco, el proceso quedó sin carga GPU medible en la muestra.
 
 **Terminal** tiene dos selectores: shell (`Automático`, `fish`, `bash`, `zsh` u `Otro…` con un comando libre, por ejemplo `/usr/bin/zsh -l`) y apariencia (`Automático`, foot, kitty, alacritty, ghostty o Aether). Los perfiles sin archivo aparecen como «sin configurar» y caen al tema de Aether. Debajo se muestra lo que está en uso: shell, perfil y fuente. Se guarda en `terminal: { shell, profile }` dentro de `~/.config/aether.json` y se aplica al abrir o reiniciar la terminal.
 
@@ -197,6 +206,8 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/components/Splash.jsx`: pantalla de arranque con el gif, el título animado, 2,5 s de retención y 0,35 s de salida.
 - `public/aether-loading.webp`: gif del gato convertido a WebP con fondo transparente.
 - `src/lib/markdown.js`: Markdown, callouts, fórmulas KaTeX, Cornell y bloques de diagrama.
+- `src/lib/markdown.worker.js`: parseo temporal de notas complejas fuera del renderer.
+- `src/lib/appearance.js`: valores por defecto y validación de apariencia.
 - `src/lib/notePlugins.js`: hidratación de TikZ y PlantUML después del montaje.
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
@@ -207,7 +218,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.
 - `src/lib/format.js`: tamaño legible de los archivos del vault.
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
-- `electron/vault.cjs`: índice, notas, tareas, búsqueda, portadas y PlantUML.
+- `electron/vault.cjs`: índice incremental, notas, tareas, búsqueda, portadas y PlantUML.
 - `electron/main.cjs`: ventana, protocolo `vault://`, IPC, watcher y proceso PTY.
 - `electron/command-actions.cjs`: puente seguro entre la paleta y `oexport`.
 - `electron/terminal-config.cjs`: lectores de foot, kitty, alacritty y ghostty, resolución del shell y tema de xterm.

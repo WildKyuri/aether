@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Folder } from 'lucide-react'
 import {
@@ -17,22 +17,24 @@ import { hasVault, vault } from './lib/api'
 import Ambient from './components/Ambient'
 import Header from './components/Header'
 import Dock from './components/Dock'
-import Search from './components/Search'
-import CommandPalette from './components/CommandPalette'
-import Settings from './components/Settings'
 import Setup from './components/Setup'
 import { DEFAULT_SHORTCUTS, matches, resolveShortcuts } from './lib/shortcuts'
+import { DEFAULT_APPEARANCE, resolveAppearance } from './lib/appearance'
 import { invalidateTerminalConfig } from './lib/terminal'
-import Home from './screens/Home'
-import Tasks from './screens/Tasks'
-import Browse from './screens/Browse'
-import Inbox from './screens/Inbox'
-import Note from './screens/Note'
-import Pdf from './screens/Pdf'
-import ImageViewer from './screens/Image'
-import TerminalScreen from './screens/Terminal'
 import Page from './components/Page'
-import { Empty } from './components/Empty'
+import { Empty, Loading } from './components/Empty'
+
+const Search = lazy(() => import('./components/Search'))
+const CommandPalette = lazy(() => import('./components/CommandPalette'))
+const Settings = lazy(() => import('./components/Settings'))
+const Home = lazy(() => import('./screens/Home'))
+const Tasks = lazy(() => import('./screens/Tasks'))
+const Browse = lazy(() => import('./screens/Browse'))
+const Inbox = lazy(() => import('./screens/Inbox'))
+const Note = lazy(() => import('./screens/Note'))
+const Pdf = lazy(() => import('./screens/Pdf'))
+const ImageViewer = lazy(() => import('./screens/Image'))
+const TerminalScreen = lazy(() => import('./screens/Terminal'))
 
 const safeDecode = (s) => {
   try {
@@ -89,6 +91,7 @@ export default function App() {
   const [terminal, setTerminal] = useState({ shell: 'auto', profile: 'auto' })
   const [terminalProfiles, setTerminalProfiles] = useState([])
   const [terminalActive, setTerminalActive] = useState(null)
+  const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE)
 
   useEffect(() => {
     let alive = true
@@ -98,6 +101,7 @@ export default function App() {
         if (!alive) return
         setShortcuts(resolveShortcuts(data?.shortcuts))
         if (data?.terminal) setTerminal(data.terminal)
+        setAppearance(resolveAppearance(data?.appearance))
         if (Array.isArray(data?.profiles)) setTerminalProfiles(data.profiles)
         if (data?.terminalActive) setTerminalActive(data.terminalActive)
       })
@@ -128,6 +132,17 @@ export default function App() {
       ?.then((config) => config && setTerminalActive({ profile: config.profile, shell: config.shell, font: config.font }))
       ?.catch?.(() => {})
   }, [])
+
+  const changeAppearance = useCallback((next) => {
+    const value = resolveAppearance(next)
+    setAppearance(value)
+    window.aether?.settings?.setAppearance?.(value).catch?.(() => {})
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('aether-opaque', !appearance.transparency)
+    return () => document.documentElement.classList.remove('aether-opaque')
+  }, [appearance.transparency])
 
   const overviewData = useVaultData(() => vault.overview(sectionsForOverview), [])
   const overview = overviewData.data
@@ -422,6 +437,7 @@ export default function App() {
             onNavigate={navigate}
             shortcuts={shortcuts}
             keysActive={!searchOpen && !commandsOpen && !settingsOpen}
+            carouselAutoplay={appearance.carouselAutoplay}
           />
         )
       case 'tasks':
@@ -451,7 +467,11 @@ export default function App() {
 
   return (
     <div className="relative h-full overflow-hidden">
-      <Ambient module={activeModule} covers={covers} />
+      <Ambient
+        module={activeModule}
+        covers={covers}
+        transparency={appearance.transparency}
+      />
 
       <div className="relative z-10 flex h-full flex-col">
         <Header
@@ -491,45 +511,63 @@ export default function App() {
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
           >
-            {screen}
+            <Suspense
+              fallback={
+                <Page>
+                  <Loading label="Cargando módulo…" />
+                </Page>
+              }
+            >
+              {screen}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </div>
 
       <Dock active={dockActive} onSelect={navigate} badges={badges} />
 
-      <Search
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onOpenNote={(rel) => navigate(`nota/${rel}`)}
-        onNavigate={navigate}
-        recents={overview?.recent || []}
-        sections={carouselModules.map((m) => ({ id: m.id, label: m.label }))}
-      />
+      <Suspense fallback={null}>
+        {searchOpen && (
+          <Search
+            open
+            onClose={() => setSearchOpen(false)}
+            onOpenNote={(rel) => navigate(`nota/${rel}`)}
+            onNavigate={navigate}
+            recents={overview?.recent || []}
+            sections={carouselModules.map((m) => ({ id: m.id, label: m.label }))}
+          />
+        )}
 
-      <CommandPalette
-        open={commandsOpen}
-        onClose={() => setCommandsOpen(false)}
-        currentNote={noteRel}
-        onOpenNote={(rel) => {
-          navigate(`nota/${rel}`)
-          setCommandsOpen(false)
-        }}
-      />
+        {commandsOpen && (
+          <CommandPalette
+            open
+            onClose={() => setCommandsOpen(false)}
+            currentNote={noteRel}
+            onOpenNote={(rel) => {
+              navigate(`nota/${rel}`)
+              setCommandsOpen(false)
+            }}
+          />
+        )}
 
-      <Settings
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        shortcuts={shortcuts}
-        onChange={changeShortcuts}
-        persistNote="Se guarda en ~/.config/aether.json"
-        vaultRoot={root}
-        onChooseVault={() => vault.chooseVault?.()}
-        terminal={terminal}
-        terminalProfiles={terminalProfiles}
-        terminalActive={terminalActive}
-        onTerminalChange={changeTerminal}
-      />
+        {settingsOpen && (
+          <Settings
+            open
+            onClose={() => setSettingsOpen(false)}
+            shortcuts={shortcuts}
+            onChange={changeShortcuts}
+            persistNote="Se guarda en ~/.config/aether.json"
+            vaultRoot={root}
+            onChooseVault={() => vault.chooseVault?.()}
+            terminal={terminal}
+            terminalProfiles={terminalProfiles}
+            terminalActive={terminalActive}
+            onTerminalChange={changeTerminal}
+            appearance={appearance}
+            onAppearanceChange={changeAppearance}
+          />
+        )}
+      </Suspense>
     </div>
   )
 }
