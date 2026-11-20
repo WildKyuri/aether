@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "vite build && electron .",
     "pack:dir": "vite build && electron-builder --dir",
-    "pack": "vite build && electron-builder --linux AppImage"
+    "pack": "vite build && node scripts/pack-appimage.cjs"
   },
   "dependencies": {
     "js-yaml": "^5.5.0",

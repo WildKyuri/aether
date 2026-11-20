@@ -66,6 +66,8 @@ El AppImage es una foto fija del `dist/` y del `electron/` del momento en que se
 
 `npm run pack` ya compila con Vite antes de empaquetar; no hay que hacer `npm run build` a mano. Tarda cerca de un minuto y reutiliza el zip de Electron de la caché.
 
+electron-builder necesita crear enlaces simbólicos para el icono del AppImage. Si el proyecto está en NTFS u otro sistema que no los admita, `scripts/pack-appimage.cjs` detecta el caso, construye temporalmente en `~/.cache/aether-build/` y copia el AppImage y `latest-linux.yml` a `release/`. Así se evita el error `ENOENT ... symlink ... aether.png`; no hay que mover el repositorio ni ejecutar electron-builder directamente.
+
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
