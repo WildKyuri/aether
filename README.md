@@ -2,7 +2,7 @@
 
 Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailwind, pensado para Arch + Hyprland.
 
-La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
+La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). Las notas se crean, mueven y editan en Obsidian o en la terminal.
 
 El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. TikZ va embebido en `public/tikzjax.js`; PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
 
@@ -99,6 +99,21 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 - Limitaciones: `alpha` y `blur` de foot no se replican (xterm.js no tiene transparencia de fondo real); el resto sí.
 - `TERM=xterm-256color`, `COLORTERM=truecolor`.
 
+## PDF e imágenes
+
+El explorador muestra una sección **Imágenes y PDF** arriba de las notas, con las imágenes y los PDF sueltos de la carpeta actual (los vídeos quedan fuera: solo se usan como portada del carrusel). Un clic abre el visor correspondiente en su propia pantalla, con la cabecera y el dock intactos.
+
+| Archivo | Ruta | Visor |
+| --- | --- | --- |
+| PDF | `#pdf/<ruta>` | Visor nativo de Chromium en un iframe sobre `vault://asset`; miniaturas, zoom, búsqueda, paginación, descarga e impresión |
+| Imagen | `#imagen/<ruta>` | Galería de la carpeta con miniaturas, flechas, zoom con rueda o botones y arrastre |
+
+- **Abrir fuera** lanza el archivo con la aplicación del sistema (`shell.openPath`); **Mostrar en carpeta** lo revela en el gestor de archivos.
+- La flecha del visor y `Esc` vuelven a la carpeta del archivo; si está en la raíz, a Inicio.
+- En el visor de imágenes, `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta. El 100 % equivale a ver la imagen completa en la ventana.
+- El PDF se abre ajustado al ancho (`#view=FitH`). No hace falta `plugins: true`: el visor nativo renderiza con la configuración actual de la ventana.
+- La lista `media` sale de `vault.list()`; el índice marca cada archivo con `kind`, `dir`, `mtimeMs` y `size`.
+
 ## Configuración
 
 El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los seis atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
@@ -137,14 +152,15 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 ## Atajos
 
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
-- `Esc` cierra la búsqueda, vuelve de la nota a su sección y de ahí a Inicio.
+- `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
 - `Ctrl+K` o `/` abren la búsqueda; dentro, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
+- Visor de imágenes: `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta a la ventana.
 - `Ctrl+,` abre la configuración; los atajos editables se cambian ahí y se guardan en `~/.config/aether.json`.
 - `F12` abre DevTools solo con `npm run dev`.
 - Dentro de la terminal, las teclas son del shell: los atajos globales quedan en pausa.
 - No hay menú de aplicación: no existen `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
-- Rutas directas: `#tareas`, `#uni`, `#bandeja`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`.
+- Rutas directas: `#tareas`, `#uni`, `#bandeja`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`, `#pdf/07%20Flores/Lotus.pdf`, `#imagen/22%20Dev/Electronica/04%20LabBoards/labboard_v3_36x36_exact.png`.
 
 ## Dónde mirar
 
@@ -156,6 +172,9 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
+- `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.
+- `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.
+- `src/lib/format.js`: tamaño legible de los archivos del vault.
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
 - `electron/vault.cjs`: índice, notas, tareas, búsqueda, portadas y PlantUML.
 - `electron/main.cjs`: ventana, protocolo `vault://`, IPC, watcher y proceso PTY.

@@ -27,6 +27,8 @@ import Tasks from './screens/Tasks'
 import Browse from './screens/Browse'
 import Inbox from './screens/Inbox'
 import Note from './screens/Note'
+import Pdf from './screens/Pdf'
+import ImageViewer from './screens/Image'
 import TerminalScreen from './screens/Terminal'
 import Page from './components/Page'
 import { Empty } from './components/Empty'
@@ -46,6 +48,12 @@ function parseHash() {
   if (hash.startsWith('carpeta/')) {
     return { view: 'browse', path: hash.slice(8).split('/').map(safeDecode).join('/') }
   }
+  if (hash.startsWith('pdf/')) {
+    return { view: 'pdf', path: hash.slice(4).split('/').map(safeDecode).join('/') }
+  }
+  if (hash.startsWith('imagen/')) {
+    return { view: 'image', path: hash.slice(7).split('/').map(safeDecode).join('/') }
+  }
   const parts = hash.split('/')
   const id = parts[0]
   if (!modules.some((m) => m.id === id)) return { view: 'module', id: 'inicio', sub: '' }
@@ -57,6 +65,10 @@ function hashOf(route) {
   if (route.view === 'note') return `#nota/${encodeURIComponent(route.path)}`
   if (route.view === 'browse') {
     return `#carpeta/${route.path.split('/').map(encodeURIComponent).join('/')}`
+  }
+  if (route.view === 'pdf' || route.view === 'image') {
+    const kind = route.view === 'pdf' ? 'pdf' : 'imagen'
+    return `#${kind}/${route.path.split('/').map(encodeURIComponent).join('/')}`
   }
   if (route.sub) return `#${route.id}/${route.sub.split('/').map(encodeURIComponent).join('/')}`
   return `#${route.id}`
@@ -124,6 +136,10 @@ export default function App() {
     if (typeof target === 'object') next = target
     else if (target.startsWith('nota/')) next = { view: 'note', path: safeDecode(target.slice(5)) }
     else if (target.startsWith('carpeta/')) next = { view: 'browse', path: target.slice(8) }
+    else if (target.startsWith('pdf/') || target.startsWith('imagen/')) {
+      const [kind, ...rest] = target.split('/')
+      next = { view: kind === 'pdf' ? 'pdf' : 'image', path: rest.map(safeDecode).join('/') }
+    }
     else {
       const parts = target.split('/').map(safeDecode)
       if (!modules.some((m) => m.id === parts[0])) return
@@ -141,6 +157,31 @@ export default function App() {
 
   const browse = route.view === 'browse'
   const browseTop = browse ? route.path.split('/')[0] : ''
+  // Visores de archivo: PDF e imágenes se abren fuera de las notas.
+  const mediaView = route.view === 'pdf' || route.view === 'image'
+  const mediaRel = mediaView ? route.path : ''
+  const mediaDir =
+    mediaView && route.path.includes('/') ? route.path.slice(0, route.path.lastIndexOf('/')) : ''
+  const mediaTop = mediaDir.split('/')[0] || ''
+
+  const mediaModule = useMemo(() => {
+    if (!mediaView) return null
+    const known = mediaTop ? moduleForFolder(mediaTop) : null
+    const cover =
+      [known?.cover, FOLDER_COVER[mediaTop], mediaTop].find((key) => key && covers[key]) ?? null
+    return {
+      id: 'carpeta',
+      label: mediaTop || 'Vault',
+      title: mediaTop || 'Vault',
+      icon: Folder,
+      screen: 'browse',
+      generic: true,
+      palette: known?.palette ?? folderPalette(mediaTop),
+      cover,
+      coverPos: known?.coverPos,
+      crumb: mediaTop ? [mediaTop] : ['Vault'],
+    }
+  }, [mediaView, mediaTop, covers])
 
   const browseModule = useMemo(() => {
     if (!browse) return null
@@ -164,7 +205,7 @@ export default function App() {
     }
   }, [browse, browseTop, covers])
 
-  const noteMode = !browse && (route.view === 'note' || getModule(route.id).screen === 'note')
+  const noteMode = !browse && !mediaView && (route.view === 'note' || getModule(route.id).screen === 'note')
   // Una nota abierta dentro de una carpeta hereda la portada de esa carpeta
   // (o la de su módulo) para que el banner no caiga siempre en Bandeja.
   const noteModule = useMemo(() => {
@@ -178,13 +219,19 @@ export default function App() {
   }, [noteMode, route, covers])
   const activeModule = browse
     ? browseModule
-    : noteMode
-      ? route.view === 'note'
-        ? noteModule
+    : mediaView
+      ? mediaModule
+      : noteMode
+        ? route.view === 'note'
+          ? noteModule
+          : getModule(route.id)
         : getModule(route.id)
-      : getModule(route.id)
 
-  const dockActive = browse ? (moduleForFolder(browseTop)?.id ?? 'carpeta') : activeModule.id
+  const dockActive = browse
+    ? (moduleForFolder(browseTop)?.id ?? 'carpeta')
+    : mediaView
+      ? (moduleForFolder(mediaTop)?.id ?? 'carpeta')
+      : activeModule.id
   const noteRel = noteMode ? (route.view === 'note' ? route.path : activeModule.note) : null
 
   // Esc cierra configuración o búsqueda, vuelve de una nota y luego a Inicio.
@@ -204,6 +251,10 @@ export default function App() {
         }
         if (searchOpen) {
           setSearchOpen(false)
+          return
+        }
+        if (mediaView) {
+          navigate(mediaDir ? `carpeta/${mediaDir}` : 'inicio')
           return
         }
         if (noteMode) {
@@ -229,7 +280,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, settingsOpen, shortcuts, noteMode, route.id, activeModule.id, navigate])
+  }, [searchOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
@@ -251,15 +302,28 @@ export default function App() {
 
   const titleName = browse
     ? route.path.split('/').pop()
-    : noteMode
-      ? basename(noteRel)
-      : activeModule.title ?? activeModule.label
+    : mediaView
+      ? basename(mediaRel)
+      : noteMode
+        ? basename(noteRel)
+        : activeModule.title ?? activeModule.label
 
   useEffect(() => {
     document.title = `${titleName} · Aether`
   }, [titleName])
 
   const crumbs = useMemo(() => {
+    if (mediaView) {
+      const parts = route.path.split('/')
+      const file = parts.pop()
+      return [
+        ...parts.map((part, i) => ({
+          label: part,
+          to: `carpeta/${parts.slice(0, i + 1).join('/')}`,
+        })),
+        { label: file },
+      ]
+    }
     if (route.view === 'browse') {
       const parts = route.path.split('/').filter(Boolean)
       return parts.map((part, i) => ({
@@ -284,7 +348,7 @@ export default function App() {
         to: i < parts.length - 1 ? `${activeModule.id}/${parts.slice(0, i + 1).join('/')}` : undefined,
       })),
     ]
-  }, [route, activeModule])
+  }, [route, activeModule, mediaView])
 
   const badges = {
     tareas: overview?.tasks?.pending || 0,
@@ -310,6 +374,16 @@ export default function App() {
   if (ready && root && root.ok === false) return <Setup root={root} />
 
   const screen = (() => {
+    if (route.view === 'pdf') return <Pdf rel={route.path} onNavigate={navigate} />
+    if (route.view === 'image') {
+      return (
+        <ImageViewer
+          rel={route.path}
+          onNavigate={navigate}
+          keysActive={!searchOpen && !settingsOpen}
+        />
+      )
+    }
     if (browse) {
       return (
         <Browse
@@ -318,6 +392,7 @@ export default function App() {
           sub={route.path}
           onNavigate={navigate}
           onOpenNote={(rel) => navigate(`nota/${rel}`)}
+          onOpenMedia={(item) => navigate(`${item.kind === 'pdf' ? 'pdf' : 'imagen'}/${item.rel}`)}
         />
       )
     }
@@ -343,6 +418,7 @@ export default function App() {
             sub={route.sub}
             onNavigate={navigate}
             onOpenNote={(rel) => navigate(`nota/${rel}`)}
+            onOpenMedia={(item) => navigate(`${item.kind === 'pdf' ? 'pdf' : 'imagen'}/${item.rel}`)}
           />
         )
       case 'inbox':
@@ -375,11 +451,13 @@ export default function App() {
             key={
               browse
                 ? `carpeta:${route.path}`
-                : noteMode
-                  ? `note:${noteRel}`
-                  : route.sub
-                    ? `${route.id}/${route.sub}`
-                    : route.id
+                : mediaView
+                  ? `${route.view}:${route.path}`
+                  : noteMode
+                    ? `note:${noteRel}`
+                    : route.sub
+                      ? `${route.id}/${route.sub}`
+                      : route.id
             }
             className="flex min-h-0 flex-1 flex-col"
             initial={{ opacity: 0, y: 7 }}

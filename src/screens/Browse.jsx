@@ -15,8 +15,9 @@ import Page from '../components/Page'
 import Banner from '../components/Banner'
 import { Empty, Loading } from '../components/Empty'
 import { useVaultData } from '../lib/vault'
-import { vault } from '../lib/api'
+import { assetUrl, vault } from '../lib/api'
 import { relativeTime } from '../lib/date'
+import { formatBytes } from '../lib/format'
 
 function FolderCard({ folder, onOpen }) {
   const seed = [...folder.name].reduce((a, c) => a + c.charCodeAt(0), 0)
@@ -106,7 +107,63 @@ function PinCard({ note, onOpen }) {
   )
 }
 
-export default function Browse({ module, sub, onNavigate, onOpenNote }) {
+function ImageCard({ item, onOpen }) {
+  return (
+    <button
+      onClick={() => onOpen(item)}
+      title={item.name}
+      className="group overflow-hidden rounded-2xl border border-white/10 bg-white/[0.045] text-left transition-all hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.075]"
+    >
+      <div className="relative h-[96px] w-full overflow-hidden bg-black/30">
+        <img
+          src={assetUrl(item.rel)}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+        />
+        <span className="absolute right-2 top-2 rounded-md border border-white/15 bg-black/55 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-white/70 backdrop-blur">
+          IMG
+        </span>
+      </div>
+      <div className="p-2.5">
+        <p className="truncate text-[11.5px] font-semibold text-white/85">{item.name}</p>
+        <p className="num mt-0.5 truncate text-[9.5px] text-white/35">
+          {formatBytes(item.size)} · {relativeTime(item.mtimeMs)}
+        </p>
+      </div>
+    </button>
+  )
+}
+
+function PdfCard({ item, onOpen }) {
+  return (
+    <button
+      onClick={() => onOpen(item)}
+      title={item.name}
+      className="group flex min-h-[96px] flex-col rounded-2xl border border-white/10 bg-white/[0.045] p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.075]"
+    >
+      <div className="flex items-start justify-between">
+        <div className="grid h-9 w-9 place-items-center rounded-xl border border-rose-400/20 bg-rose-500/10">
+          <FileText size={16} className="text-rose-300/90" />
+        </div>
+        <span className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-white/40">
+          PDF
+        </span>
+      </div>
+      <div className="mt-auto pt-2">
+        <p className="line-clamp-2 text-[11.5px] font-semibold leading-snug text-white/85">
+          {item.name}
+        </p>
+        <p className="num mt-1 truncate text-[9.5px] text-white/35">
+          {formatBytes(item.size)} · {relativeTime(item.mtimeMs)}
+        </p>
+      </div>
+    </button>
+  )
+}
+
+export default function Browse({ module, sub, onNavigate, onOpenNote, onOpenMedia }) {
   // `sub` puede venir con la ruta completa (navegación normal) o relativa a la
   // carpeta de la sección (enlaces directos como #uni/Cuatri 5).
   const rel = !sub
@@ -151,6 +208,14 @@ export default function Browse({ module, sub, onNavigate, onOpenNote }) {
     return list
   }, [data, q, sort, deep])
 
+  // Imágenes y PDF de la carpeta, siempre en orden alfabético para que el
+  // visor recorra la misma lista que se ve aquí.
+  const media = useMemo(() => {
+    const source = data?.media || []
+    const list = q ? source.filter((m) => m.name.toLowerCase().includes(q)) : source
+    return [...list].sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }))
+  }, [data, q])
+
   const crumbs = data?.crumbs || []
   const trail = crumbs.filter((c, i) => !(i === 0 && c.rel === module.folder))
   const title = crumbs.length ? crumbs[crumbs.length - 1].name : module.title ?? module.label
@@ -174,7 +239,9 @@ export default function Browse({ module, sub, onNavigate, onOpenNote }) {
         title={title}
         subtitle={
           data
-            ? `${data.total} notas en esta rama · ${data.folders.length} carpetas · ${data.notes.length} notas aquí`
+            ? `${data.total} notas en esta rama · ${data.folders.length} carpetas · ${data.notes.length} notas aquí${
+                data.media?.length ? ` · ${data.media.length} archivos` : ''
+              }`
             : undefined
         }
         actions={
@@ -288,6 +355,26 @@ export default function Browse({ module, sub, onNavigate, onOpenNote }) {
             </>
           )}
 
+          {media.length > 0 && (
+            <>
+              <div className="mb-2 mt-5 flex items-center justify-between">
+                <h2 className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-white/35">
+                  Imágenes y PDF
+                </h2>
+                <span className="num text-[10px] text-white/30">{media.length}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-2.5">
+                {media.map((m) =>
+                  m.kind === 'pdf' ? (
+                    <PdfCard key={m.rel} item={m} onOpen={onOpenMedia} />
+                  ) : (
+                    <ImageCard key={m.rel} item={m} onOpen={onOpenMedia} />
+                  )
+                )}
+              </div>
+            </>
+          )}
+
           <div className="mb-2 mt-5 flex items-center justify-between">
             <h2 className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-white/35">
               {deep ? 'Notas de la rama' : 'Notas'}
@@ -301,20 +388,26 @@ export default function Browse({ module, sub, onNavigate, onOpenNote }) {
             </p>
           )}
 
-          {notes.length === 0 && folders.length === 0 ? (
+          {notes.length === 0 && folders.length === 0 && media.length === 0 ? (
             <Empty icon={Folder}>
               {q ? 'Nada coincide con el filtro.' : 'Esta carpeta está vacía.'}
             </Empty>
           ) : notes.length === 0 ? (
-            <Empty icon={FileText}>
-              {q
-                ? 'Ninguna nota coincide.'
-                : deep
-                  ? 'No hay notas en esta rama.'
-                  : data?.total
-                    ? `No hay notas sueltas aquí. Activa «Rama» para ver las ${data.total} notas de las subcarpetas.`
-                    : 'No hay notas sueltas aquí; entra en una carpeta.'}
-            </Empty>
+            media.length > 0 ? (
+              <p className="text-[10.5px] text-white/35">
+                {q ? 'Ninguna nota coincide con el filtro.' : 'Sin notas sueltas en esta carpeta.'}
+              </p>
+            ) : (
+              <Empty icon={FileText}>
+                {q
+                  ? 'Ninguna nota coincide.'
+                  : deep
+                    ? 'No hay notas en esta rama.'
+                    : data?.total
+                      ? `No hay notas sueltas aquí. Activa «Rama» para ver las ${data.total} notas de las subcarpetas.`
+                      : 'No hay notas sueltas aquí; entra en una carpeta.'}
+              </Empty>
+            )
           ) : (
             <div className="grid grid-cols-2 gap-2.5">
               {notes.map((n) => (

@@ -342,6 +342,12 @@ function registerIpc() {
     shell.showItemInFolder(vault.abs(rel))
     return { ok: true }
   })
+  // Abre imágenes o PDF con la aplicación del sistema.
+  ipcMain.handle('vault:open-file', async (_e, rel) => {
+    const error = await shell.openPath(vault.abs(rel))
+    if (error) throw new Error(error)
+    return { ok: true }
+  })
   ipcMain.handle('vault:refresh', async () => {
     await sweepTasks()
     vault.invalidate()

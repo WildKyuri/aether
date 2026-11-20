@@ -18,6 +18,7 @@ const vault = {
   plantuml: (source) => ipcRenderer.invoke('vault:plantuml', source),
   open: (rel) => ipcRenderer.invoke('vault:open', rel),
   reveal: (rel) => ipcRenderer.invoke('vault:reveal', rel),
+  openFile: (rel) => ipcRenderer.invoke('vault:open-file', rel),
   refresh: () => ipcRenderer.invoke('vault:refresh'),
   chooseVault: () => ipcRenderer.invoke('vault:choose'),
   assetUrl: (rel) => `vault://asset/${String(rel).split('/').map(encodeURIComponent).join('/')}`,

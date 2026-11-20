@@ -14,6 +14,7 @@ const yaml = require('js-yaml')
 const MD = /\.md$/i
 const IMAGE = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i
 const VIDEO = /\.(mp4|webm|mov|mkv)$/i
+const PDF = /\.pdf$/i
 const SKIP = new Set(['.obsidian', '.trash', '.stfolder', '.git', 'node_modules', '.sync', '.stversions'])
 const TASKS_FILE = 'Tareas.md'
 const INBOX_DIR = '13 Limbo'
@@ -106,8 +107,20 @@ async function walkIndex() {
           } catch {
             /* archivo movido mientras se leía */
           }
-        } else if (IMAGE.test(entry.name) || VIDEO.test(entry.name)) {
-          images.push({ rel: relOf(full), name: entry.name, kind: VIDEO.test(entry.name) ? 'video' : 'image' })
+        } else if (IMAGE.test(entry.name) || VIDEO.test(entry.name) || PDF.test(entry.name)) {
+          try {
+            const st = await fsp.stat(full)
+            images.push({
+              rel: relOf(full),
+              name: entry.name,
+              kind: PDF.test(entry.name) ? 'pdf' : VIDEO.test(entry.name) ? 'video' : 'image',
+              dir: relOf(dir) || '.',
+              mtimeMs: st.mtimeMs,
+              size: st.size,
+            })
+          } catch {
+            /* archivo movido mientras se leía */
+          }
         }
       }
     }
@@ -245,6 +258,11 @@ async function list(rel = '.', deep = false) {
   const direct = index.notes.filter((n) => n.dir === dir).sort((a, b) => b.mtimeMs - a.mtimeMs)
   const notes = await Promise.all(direct.map(readNoteMeta))
 
+  // Imágenes y PDF de esta carpeta; los vídeos solo se usan como portada.
+  const media = index.images
+    .filter((m) => m.dir === dir && m.kind !== 'video')
+    .sort((a, b) => b.mtimeMs - a.mtimeMs)
+
   const parent = dir === '.' ? null : dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '.'
   const crumbs = dir === '.' ? [] : dir.split('/').map((part, i, all) => ({
     name: part,
@@ -252,7 +270,7 @@ async function list(rel = '.', deep = false) {
   }))
 
   const total = index.folders.find((f) => f.rel === dir)?.count || notes.length
-  const base = { rel: dir, name: dir === '.' ? 'Vault' : path.basename(dir), parent, crumbs, folders, notes, total }
+  const base = { rel: dir, name: dir === '.' ? 'Vault' : path.basename(dir), parent, crumbs, folders, notes, media, total }
   if (!deep) return base
 
   // Notas de toda la rama, con un tope para no leer cientos de archivos de golpe.
@@ -746,6 +764,8 @@ async function assetMap() {
   const images = {}
   const notes = {}
   for (const img of index.images) {
+    // Los PDF no son imágenes embebibles; solo alimentan el explorador.
+    if (img.kind === 'pdf') continue
     const key = img.name.toLowerCase()
     if (!images[key]) images[key] = img.rel
   }
