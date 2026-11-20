@@ -200,7 +200,34 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     }
   }
 
-  const handleContentClick = (event) => {
+  const handleContentClick = async (event) => {
+    const copyButton = event.target.closest?.('[data-copy-code]')
+    if (copyButton) {
+      event.preventDefault()
+      event.stopPropagation()
+      const host = copyButton.closest('.md-codeblock, .md-diagram, .md-block')
+      const source = host?.querySelector('[data-code-source]')?.textContent
+      if (source == null) {
+        notify('No se encontró el contenido del bloque', 'error')
+        return
+      }
+      try {
+        await navigator.clipboard.writeText(source)
+        copyButton.dataset.copyState = 'copied'
+        copyButton.setAttribute('aria-label', 'Bloque copiado')
+        copyButton.title = 'Copiado'
+        window.setTimeout(() => {
+          if (!copyButton.isConnected) return
+          delete copyButton.dataset.copyState
+          copyButton.setAttribute('aria-label', 'Copiar bloque de código')
+          copyButton.title = 'Copiar código'
+        }, 1400)
+      } catch {
+        notify('No se pudo copiar el bloque', 'error')
+      }
+      return
+    }
+
     const link = event.target.closest?.('[data-wikilink]')
     if (!link) return
     event.preventDefault()

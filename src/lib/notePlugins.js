@@ -50,7 +50,6 @@ function installTikzTheme() {
     if (host) {
       host.dataset.diagramState = 'done'
       host.querySelector('.md-diagram-label')?.remove()
-      host.querySelector('.md-diagram-source')?.remove()
     }
   })
 }
@@ -128,7 +127,6 @@ async function hydratePlantuml(blocks) {
       img.alt = 'Diagrama PlantUML'
       img.loading = 'lazy'
       img.src = result.dataUrl
-      block.querySelector('.md-diagram-source')?.remove()
       block.querySelector('.md-diagram-label')?.remove()
       block.prepend(img)
       block.dataset.diagramState = 'done'

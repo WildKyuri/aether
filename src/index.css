@@ -300,6 +300,94 @@ body {
   font-size: inherit;
 }
 
+.md-codeblock {
+  position: relative;
+  margin: 0.9em 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 12px;
+  background: rgba(7, 8, 10, 0.72);
+}
+
+.md-body .md-codeblock > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.md-codeblock-toolbar {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px 4px 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.md-codeblock-label {
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.34);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.md-copy-code {
+  display: inline-grid;
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.42);
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.md-copy-code:hover,
+.md-copy-code:focus-visible {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.065);
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.md-copy-code svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.md-copy-check {
+  display: none;
+}
+
+.md-copy-code[data-copy-state="copied"] {
+  color: #9ce0ba;
+}
+
+.md-copy-code[data-copy-state="copied"] .md-copy-icon {
+  display: none;
+}
+
+.md-copy-code[data-copy-state="copied"] .md-copy-check {
+  display: block;
+}
+
 .md-body table {
   width: 100%;
   margin: 0.9em 0;
@@ -683,6 +771,7 @@ body {
 
 /* Bloques que Obsidian renderiza y Aether solo anuncia */
 .md-block {
+  position: relative;
   margin: 0.9em 0;
   border: 1px dashed rgba(255, 255, 255, 0.13);
   border-radius: 12px;
@@ -698,6 +787,7 @@ body {
   text-transform: uppercase;
   color: rgba(242, 181, 150, 0.7);
   margin-bottom: 6px;
+  padding-right: 30px;
 }
 
 .md-block pre {
@@ -748,12 +838,20 @@ body {
 /* ---------------------------------------------------------------- */
 
 .md-diagram {
+  position: relative;
   margin: 1em 0;
   padding: 12px 14px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.025);
   overflow-x: auto;
+}
+
+.md-diagram > .md-copy-code,
+.md-block > .md-copy-code {
+  position: absolute;
+  top: 7px;
+  right: 8px;
 }
 
 .md-diagram-label {
@@ -786,7 +884,7 @@ body {
   overflow: auto;
 }
 
-.md-diagram svg {
+.md-diagram > svg {
   display: block;
   max-width: 100%;
   height: auto;
@@ -804,6 +902,10 @@ body {
 }
 
 .md-diagram[data-diagram-state="rendering"] .md-diagram-source {
+  display: none;
+}
+
+.md-diagram[data-diagram-state="done"] .md-diagram-source {
   display: none;
 }
 

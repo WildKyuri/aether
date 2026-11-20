@@ -278,6 +278,39 @@ function restoreMath(root, store) {
 /* Diagramas: TikZ y PlantUML                                         */
 /* ------------------------------------------------------------------ */
 
+function copyCodeButton() {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'md-copy-code'
+  button.setAttribute('data-copy-code', '')
+  button.setAttribute('aria-label', 'Copiar bloque de código')
+  button.title = 'Copiar código'
+  button.innerHTML = `
+    <svg class="md-copy-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <rect width="14" height="14" x="8" y="8" rx="2"></rect>
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+    </svg>
+    <svg class="md-copy-check" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m5 12 4 4L19 6"></path>
+    </svg>
+  `
+  return button
+}
+
+function codeBlock(pre, code, lang) {
+  const box = document.createElement('div')
+  box.className = 'md-codeblock'
+  const toolbar = document.createElement('div')
+  toolbar.className = 'md-codeblock-toolbar'
+  const label = document.createElement('span')
+  label.className = 'md-codeblock-label'
+  label.textContent = lang || 'Código'
+  code.setAttribute('data-code-source', '')
+  pre.replaceWith(box)
+  toolbar.append(label, copyCodeButton())
+  box.append(toolbar, pre)
+}
+
 function diagramBox(lang, source) {
   const box = document.createElement('div')
   box.className = `md-diagram md-diagram-${lang}`
@@ -287,8 +320,9 @@ function diagramBox(lang, source) {
   label.textContent = lang === 'tikz' ? 'TikZ' : 'PlantUML'
   const pre = document.createElement('pre')
   pre.className = 'md-diagram-source'
+  pre.setAttribute('data-code-source', '')
   pre.textContent = source.replace(/\n+$/, '')
-  box.append(label, pre)
+  box.append(label, copyCodeButton(), pre)
   return box
 }
 
@@ -421,9 +455,19 @@ function decorate(root, math) {
     label.textContent =
       lang === 'dataview' ? 'Dataview · se actualiza en Obsidian' : `${lang} · se renderiza en Obsidian`
     const body = document.createElement('pre')
+    body.setAttribute('data-code-source', '')
     body.textContent = code.textContent.replace(/\n+$/, '')
-    box.append(label, body)
+    box.append(label, copyCodeButton(), body)
     pre.replaceWith(box)
+  }
+
+  // Los bloques normales conservan el `<pre><code>` de marked y reciben una
+  // barra mínima. Los diagramas y bloques especiales ya fueron reemplazados.
+  for (const code of root.querySelectorAll('pre > code')) {
+    const lang = [...code.classList]
+      .find((name) => name.startsWith('language-'))
+      ?.replace('language-', '')
+    codeBlock(code.closest('pre'), code, lang)
   }
 
   restoreMath(root, math)
