@@ -17,6 +17,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'global',
   },
   {
+    id: 'commandPalette',
+    label: 'Abrir la paleta de comandos',
+    where: 'Global',
+    def: 'Ctrl+P',
+    scope: 'global',
+  },
+  {
     id: 'prevCard',
     label: 'Tarjeta anterior',
     where: 'Inicio',

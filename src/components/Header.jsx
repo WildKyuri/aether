@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ListChecks, RotateCw, Search, Settings } from "lucide-react";
+import { Command, ListChecks, RotateCw, Search, Settings } from "lucide-react";
 import { useNow } from "../lib/useNow";
 import { fmtTime, headerDate } from "../lib/date";
 
@@ -7,6 +7,7 @@ export default function Header({
   crumbs,
   onNavigate,
   onSearch,
+  onCommands,
   onSettings,
   onRefresh,
 }) {
@@ -69,6 +70,15 @@ export default function Header({
           className="glass grid h-8 w-8 place-items-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
         >
           <Search size={14} />
+        </button>
+
+        <button
+          onClick={onCommands}
+          aria-label="Paleta de comandos"
+          title="Paleta de comandos (Ctrl P)"
+          className="glass grid h-8 w-8 place-items-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <Command size={14} />
         </button>
 
         <div className="mx-1 text-right leading-tight">

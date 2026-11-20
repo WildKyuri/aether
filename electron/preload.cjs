@@ -8,6 +8,7 @@ const vault = {
   note: (rel) => ipcRenderer.invoke('vault:note', rel),
   search: (q) => ipcRenderer.invoke('vault:search', q),
   paths: (q) => ipcRenderer.invoke('vault:paths', q),
+  notePaths: (q) => ipcRenderer.invoke('vault:note-paths', q),
   tasks: () => ipcRenderer.invoke('vault:tasks'),
   addTask: (task) => ipcRenderer.invoke('vault:add-task', task),
   toggleTask: (line, done, expect) => ipcRenderer.invoke('vault:toggle-task', line, done, expect),
@@ -51,6 +52,9 @@ contextBridge.exposeInMainWorld('aether', {
       ipcRenderer.on('terminal:exit', handler)
       return () => ipcRenderer.removeListener('terminal:exit', handler)
     },
+  },
+  commands: {
+    exportPdf: (rel, options) => ipcRenderer.invoke('commands:export-pdf', rel, options),
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),

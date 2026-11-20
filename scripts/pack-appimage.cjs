@@ -53,7 +53,14 @@ if (output !== release) {
   fs.mkdirSync(release, { recursive: true })
   for (const name of fs.readdirSync(output)) {
     if (name.endsWith('.AppImage') || name === 'latest-linux.yml') {
-      fs.copyFileSync(path.join(output, name), path.join(release, name))
+      // No se escribe encima del AppImage directamente: si la versión anterior
+      // está abierta, NTFS responde ETXTBSY. Copiar a un vecino y renombrarlo
+      // reemplaza la entrada de forma atómica sin cerrar la aplicación vigente.
+      const destination = path.join(release, name)
+      const temporary = path.join(release, `.${name}.new`)
+      fs.rmSync(temporary, { force: true })
+      fs.copyFileSync(path.join(output, name), temporary)
+      fs.renameSync(temporary, destination)
       console.log(`copiado a release/${name}`)
     }
   }

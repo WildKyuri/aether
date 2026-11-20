@@ -66,7 +66,7 @@ El AppImage es una foto fija del `dist/` y del `electron/` del momento en que se
 
 `npm run pack` ya compila con Vite antes de empaquetar; no hay que hacer `npm run build` a mano. Tarda cerca de un minuto y reutiliza el zip de Electron de la caché.
 
-electron-builder necesita crear enlaces simbólicos para el icono del AppImage. Si el proyecto está en NTFS u otro sistema que no los admita, `scripts/pack-appimage.cjs` detecta el caso, construye temporalmente en `~/.cache/aether-build/` y copia el AppImage y `latest-linux.yml` a `release/`. Así se evita el error `ENOENT ... symlink ... aether.png`; no hay que mover el repositorio ni ejecutar electron-builder directamente.
+electron-builder necesita crear enlaces simbólicos para el icono del AppImage. Si el proyecto está en NTFS u otro sistema que no los admita, `scripts/pack-appimage.cjs` detecta el caso, construye temporalmente en `~/.cache/aether-build/` y copia el AppImage y `latest-linux.yml` a `release/`. La copia pasa por un archivo temporal y un rename atómico, por lo que también funciona si el AppImage anterior sigue abierto; evita tanto `ENOENT ... symlink ... aether.png` como `ETXTBSY`. No hay que mover el repositorio ni ejecutar electron-builder directamente.
 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
@@ -130,9 +130,21 @@ El explorador muestra una sección **Imágenes y PDF** arriba de las notas, con 
 - El PDF se abre ajustado al ancho (`#view=FitH`). No hace falta `plugins: true`: el visor nativo renderiza con la configuración actual de la ventana.
 - La lista `media` sale de `vault.list()`; el índice marca cada archivo con `kind`, `dir`, `mtimeMs` y `size`.
 
+## Paleta de comandos
+
+`Ctrl+P` o el botón con el símbolo de comando en la cabecera abre una paleta filtrable. `↑` `↓` cambian la selección, `Enter` ejecuta y `Esc` cierra. Las acciones sobre «la nota abierta» solo se habilitan dentro del lector.
+
+- Copiar al portapapeles el Markdown completo de la nota abierta, incluido el frontmatter.
+- Elegir cualquier nota por nombre o ruta y copiarla.
+- Abrir una nota elegida en Aether.
+- Abrir la nota actual en Obsidian o mostrarla en el gestor de archivos.
+- Exportar la nota actual o cualquier nota elegida a PDF, con su tema o en modo impresión.
+
+La exportación reutiliza `~/.config/fish/functions/oexport.fish` sin modificarla. Aether pasa la ruta elegida como primer argumento; `oexport` abre esa nota y ejecuta Better Export PDF dentro de Obsidian. Si Obsidian no está abierto, Aether lo inicia y espera a que carguen sus plugins. El PDF se guarda en `$OB_EXPORT_DIR` o, si esa variable no existe, en `~/Documentos`. Esta acción necesita `fish`, Obsidian CLI, Better Export PDF y los helpers externos de `oexport`.
+
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los seis atajos editables (búsqueda, búsqueda con tecla suelta, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con tres bloques: carpeta del vault, **Terminal** y **Atajos de teclado**. Los siete atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en la clave `shortcuts` de `~/.config/aether.json`, sin tocar el resto del archivo ni el vault. **Restablecer** vuelve a los valores por defecto.
 
 **Terminal** tiene dos selectores: shell (`Automático`, `fish`, `bash`, `zsh` u `Otro…` con un comando libre, por ejemplo `/usr/bin/zsh -l`) y apariencia (`Automático`, foot, kitty, alacritty, ghostty o Aether). Los perfiles sin archivo aparecen como «sin configurar» y caen al tema de Aether. Debajo se muestra lo que está en uso: shell, perfil y fuente. Se guarda en `terminal: { shell, profile }` dentro de `~/.config/aether.json` y se aplica al abrir o reiniciar la terminal.
 
@@ -170,6 +182,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
 - `Ctrl+K` o `/` abren la búsqueda; dentro, `Tab` cambia entre Notas y Rutas, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
+- `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - Visor de imágenes: `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta a la ventana.
 - `Ctrl+,` abre la configuración; los atajos editables se cambian ahí y se guardan en `~/.config/aether.json`.
@@ -189,12 +202,14 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
 - `src/components/Search.jsx`: buscador con los modos Notas y Rutas.
+- `src/components/CommandPalette.jsx`: acciones sobre la nota actual o una nota elegida.
 - `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.
 - `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.
 - `src/lib/format.js`: tamaño legible de los archivos del vault.
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
 - `electron/vault.cjs`: índice, notas, tareas, búsqueda, portadas y PlantUML.
 - `electron/main.cjs`: ventana, protocolo `vault://`, IPC, watcher y proceso PTY.
+- `electron/command-actions.cjs`: puente seguro entre la paleta y `oexport`.
 - `electron/terminal-config.cjs`: lectores de foot, kitty, alacritty y ghostty, resolución del shell y tema de xterm.
 - `electron/preload.cjs`: puente `window.aether` (vault, terminal y ajustes).
 - `electron-builder.yml` y `build/icon.png`: empaquetado AppImage.

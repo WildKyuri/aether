@@ -447,6 +447,35 @@ async function paths(query) {
   }
 }
 
+// Selector ligero para acciones sobre notas (paleta de comandos). Busca por
+// nombre y ruta sin leer el contenido de cada archivo; vacío devuelve recientes.
+async function notePaths(query) {
+  const q = fold(String(query || '').trim())
+  const index = await walkIndex()
+  const notes = index.notes
+
+  const selected = q
+    ? notes
+        .map((item) => ({ item, score: pathScore(item.name, item.rel, q) }))
+        .filter((row) => row.score >= 0)
+        .sort(
+          (a, b) =>
+            a.score - b.score ||
+            a.item.rel.length - b.item.rel.length ||
+            a.item.name.localeCompare(b.item.name, 'es', { numeric: true })
+        )
+        .map((row) => row.item)
+    : [...notes].sort((a, b) => b.mtimeMs - a.mtimeMs)
+
+  return selected.slice(0, 80).map((item) => ({
+    rel: item.rel,
+    name: item.name,
+    dir: item.dir,
+    mtimeMs: item.mtimeMs,
+    size: item.size,
+  }))
+}
+
 function parseTasks(raw) {
   const lines = raw.split(/\r?\n/)
   const tasks = []
@@ -1054,6 +1083,7 @@ module.exports = {
   note,
   search,
   paths,
+  notePaths,
   tasks,
   addTask,
   toggleTask,

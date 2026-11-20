@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const vault = require('./vault.cjs')
+const commandActions = require('./command-actions.cjs')
 const { terminalSettings: buildTerminalSettings } = require('./terminal-config.cjs')
 
 app.setName('aether')
@@ -329,6 +330,7 @@ function registerIpc() {
   ipcMain.handle('vault:note', (_e, rel) => vault.note(rel))
   ipcMain.handle('vault:search', (_e, q) => vault.search(q))
   ipcMain.handle('vault:paths', (_e, q) => vault.paths(q))
+  ipcMain.handle('vault:note-paths', (_e, q) => vault.notePaths(q))
   ipcMain.handle('vault:tasks', () => vault.tasks())
   ipcMain.handle('vault:add-task', (_e, task) => vault.addTask(task))
   ipcMain.handle('vault:toggle-task', (_e, line, done, expect) => vault.toggleTask(line, done, expect))
@@ -371,6 +373,9 @@ function registerIpc() {
     }
   })
   ipcMain.handle('terminal:stop', (_e, key) => stopTerminal(String(key)))
+  ipcMain.handle('commands:export-pdf', (_e, rel, options) =>
+    commandActions.exportPdf(rel, options || {}),
+  )
   ipcMain.handle('settings:get', () => {
     const config = terminalSettings()
     return {

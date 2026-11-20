@@ -18,6 +18,7 @@ import Ambient from './components/Ambient'
 import Header from './components/Header'
 import Dock from './components/Dock'
 import Search from './components/Search'
+import CommandPalette from './components/CommandPalette'
 import Settings from './components/Settings'
 import Setup from './components/Setup'
 import { DEFAULT_SHORTCUTS, matches, resolveShortcuts } from './lib/shortcuts'
@@ -82,6 +83,7 @@ export default function App() {
   const { covers, refresh, root, ready } = useVault()
   const [route, setRoute] = useState(parseHash)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [commandsOpen, setCommandsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcuts, setShortcuts] = useState(DEFAULT_SHORTCUTS)
   const [terminal, setTerminal] = useState({ shell: 'auto', profile: 'auto' })
@@ -241,12 +243,18 @@ export default function App() {
       if (e.target?.closest?.('.aether-term')) return
       if (matches(e, 'Ctrl+,')) {
         e.preventDefault()
+        setSearchOpen(false)
+        setCommandsOpen(false)
         setSettingsOpen((v) => !v)
         return
       }
       if (e.key === 'Escape') {
         if (settingsOpen) {
           setSettingsOpen(false)
+          return
+        }
+        if (commandsOpen) {
+          setCommandsOpen(false)
           return
         }
         if (searchOpen) {
@@ -266,6 +274,13 @@ export default function App() {
         return
       }
       if (settingsOpen) return
+      if (matches(e, shortcuts.commandPalette)) {
+        e.preventDefault()
+        setSearchOpen(false)
+        setCommandsOpen((value) => !value)
+        return
+      }
+      if (commandsOpen) return
       if (matches(e, shortcuts.search)) {
         e.preventDefault()
         setSearchOpen((v) => !v)
@@ -280,13 +295,13 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
+  }, [searchOpen, commandsOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
   useEffect(() => {
     const onKey = (e) => {
-      if (settingsOpen || searchOpen) return
+      if (settingsOpen || searchOpen || commandsOpen) return
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '')
       if (!digit) return
@@ -298,7 +313,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [settingsOpen, searchOpen, navigate])
+  }, [settingsOpen, searchOpen, commandsOpen, navigate])
 
   const titleName = browse
     ? route.path.split('/').pop()
@@ -380,7 +395,7 @@ export default function App() {
         <ImageViewer
           rel={route.path}
           onNavigate={navigate}
-          keysActive={!searchOpen && !settingsOpen}
+          keysActive={!searchOpen && !commandsOpen && !settingsOpen}
         />
       )
     }
@@ -396,7 +411,7 @@ export default function App() {
         />
       )
     }
-    if (noteMode) return <Note rel={noteRel} module={activeModule} onNavigate={navigate} onOpenNote={(rel) => navigate(`nota/${rel}`)} shortcuts={shortcuts} keysActive={!searchOpen && !settingsOpen} />
+    if (noteMode) return <Note rel={noteRel} module={activeModule} onNavigate={navigate} onOpenNote={(rel) => navigate(`nota/${rel}`)} shortcuts={shortcuts} keysActive={!searchOpen && !commandsOpen && !settingsOpen} />
     switch (activeModule.screen) {
       case 'home':
         return (
@@ -406,7 +421,7 @@ export default function App() {
             onOpen={navigate}
             onNavigate={navigate}
             shortcuts={shortcuts}
-            keysActive={!searchOpen && !settingsOpen}
+            keysActive={!searchOpen && !commandsOpen && !settingsOpen}
           />
         )
       case 'tasks':
@@ -442,8 +457,19 @@ export default function App() {
         <Header
           crumbs={crumbs}
           onNavigate={navigate}
-          onSearch={() => setSearchOpen(true)}
-          onSettings={() => setSettingsOpen(true)}
+          onSearch={() => {
+            setCommandsOpen(false)
+            setSearchOpen(true)
+          }}
+          onCommands={() => {
+            setSearchOpen(false)
+            setCommandsOpen(true)
+          }}
+          onSettings={() => {
+            setSearchOpen(false)
+            setCommandsOpen(false)
+            setSettingsOpen(true)
+          }}
           onRefresh={refresh}
         />
         <AnimatePresence mode="wait" initial={false}>
@@ -479,6 +505,16 @@ export default function App() {
         onNavigate={navigate}
         recents={overview?.recent || []}
         sections={carouselModules.map((m) => ({ id: m.id, label: m.label }))}
+      />
+
+      <CommandPalette
+        open={commandsOpen}
+        onClose={() => setCommandsOpen(false)}
+        currentNote={noteRel}
+        onOpenNote={(rel) => {
+          navigate(`nota/${rel}`)
+          setCommandsOpen(false)
+        }}
       />
 
       <Settings
