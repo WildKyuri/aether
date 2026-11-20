@@ -4,7 +4,7 @@ Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailw
 
 La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas) y `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h). La paleta puede crear notas y mover archivos a `.trash` mediante Obsidian CLI; la edición de contenido sigue en Obsidian o en la terminal.
 
-El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota: el banner se divide en diagonal dentro del mismo rectángulo y cada columna conserva desplazamiento y navegación independientes. Dentro de la división, `s` y luego `h`/`l` cambian de panel como en nvim y `Ctrl+W` cierra el panel activo. Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. KaTeX solo se importa al encontrar fórmulas; TikZ carga `public/tikzjax.js` al encontrar su primer bloque y PlantUML solo se ejecuta cuando la nota lo requiere. PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
+El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota: el banner se divide en diagonal dentro del mismo rectángulo y cada columna conserva desplazamiento y navegación independientes. Dentro de la división, `s` y luego `h`/`l` cambian de panel como en nvim y `Ctrl+W` cierra el panel activo. `Ctrl+←` y `Ctrl+→` recorren las notas visitadas, como un historial del lector. Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. KaTeX solo se importa al encontrar fórmulas; TikZ carga `public/tikzjax.js` al encontrar su primer bloque y PlantUML solo se ejecuta cuando la nota lo requiere. PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
 
 ## Instalar
 
@@ -148,7 +148,7 @@ Crear y mover a la papelera reproducen las reglas de `onew` y `odel` con formula
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los siete atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal` y `shortcuts` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los diez atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, nota anterior y siguiente del historial, pantalla dividida, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal` y `shortcuts` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
 
 ## Rendimiento
 
@@ -196,13 +196,14 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
 - `Ctrl+K` o `/` abren la búsqueda; dentro, `Tab` cambia entre Notas y Rutas, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
+- `Ctrl+←` y `Ctrl+→` vuelven a la nota anterior o avanzan a la siguiente; solo guardan lecturas de notas, no carpetas ni visores.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - Pantalla dividida: `s` y luego `h`/`l` cambian de panel (la secuencia caduca en un segundo) y `Ctrl+W` cierra el panel activo.
 - Visor de imágenes: `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta a la ventana.
 - `Ctrl+,` abre la configuración; los atajos editables se cambian ahí y se guardan en `~/.config/aether.json`.
 - `F12` abre DevTools solo con `npm run dev`.
 - Dentro de la terminal, las teclas son del shell: los atajos globales quedan en pausa.
-- No hay menú de aplicación: no existen `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
+- No hay menú de aplicación: no existen `Ctrl+Q`, `Ctrl+R` ni zoom por teclado.
 - Rutas directas: `#tareas`, `#uni`, `#bandeja`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`, `#pdf/07%20Flores/Lotus.pdf`, `#imagen/22%20Dev/Electronica/04%20LabBoards/labboard_v3_36x36_exact.png`.
 
 ## Dónde mirar

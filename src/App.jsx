@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Folder } from 'lucide-react'
 import {
@@ -45,8 +45,8 @@ const safeDecode = (s) => {
   }
 }
 
-function parseHash() {
-  const hash = window.location.hash.replace(/^#/, '')
+function parseHash(raw = window.location.hash) {
+  const hash = raw.replace(/^#/, '')
   if (!hash) return { view: 'module', id: 'inicio', sub: '' }
   if (hash.startsWith('nota/')) return { view: 'note', path: safeDecode(hash.slice(5)) }
   if (hash.startsWith('carpeta/')) {
@@ -80,6 +80,22 @@ function hashOf(route) {
 
 function basename(rel = '') {
   return rel.split('/').pop()?.replace(/\.md$/i, '') || rel
+}
+
+// Convierte el destino que usa la interfaz (`nota/...`, `carpeta/...`, un id de
+// sección…) en una ruta. Devuelve null si no es válido.
+function resolveTarget(target) {
+  if (!target) return null
+  if (typeof target === 'object') return target
+  if (target.startsWith('nota/')) return { view: 'note', path: safeDecode(target.slice(5)) }
+  if (target.startsWith('carpeta/')) return { view: 'browse', path: target.slice(8) }
+  if (target.startsWith('pdf/') || target.startsWith('imagen/')) {
+    const [kind, ...rest] = target.split('/')
+    return { view: kind === 'pdf' ? 'pdf' : 'image', path: rest.map(safeDecode).join('/') }
+  }
+  const parts = target.split('/').map(safeDecode)
+  if (!modules.some((m) => m.id === parts[0])) return null
+  return { view: 'module', id: parts[0], sub: parts.slice(1).join('/') }
 }
 
 export default function App() {
@@ -150,23 +166,43 @@ export default function App() {
   const overviewData = useVaultData(() => vault.overview(sectionsForOverview), [])
   const overview = overviewData.data
 
+  // Historial de notas: solo se guardan los saltos de nota a nota, para que
+  // Ctrl+← / Ctrl+→ recorran lecturas y no carpetas o secciones intermedias.
+  const routeRef = useRef(route)
+  const backRef = useRef([])
+  const forwardRef = useRef([])
+  routeRef.current = route
+
   const navigate = useCallback((target) => {
-    if (!target) return
-    let next
-    if (typeof target === 'object') next = target
-    else if (target.startsWith('nota/')) next = { view: 'note', path: safeDecode(target.slice(5)) }
-    else if (target.startsWith('carpeta/')) next = { view: 'browse', path: target.slice(8) }
-    else if (target.startsWith('pdf/') || target.startsWith('imagen/')) {
-      const [kind, ...rest] = target.split('/')
-      next = { view: kind === 'pdf' ? 'pdf' : 'image', path: rest.map(safeDecode).join('/') }
+    const next = resolveTarget(target)
+    if (!next) return
+    const current = routeRef.current
+    const currentHash = hashOf(current)
+    const nextHash = hashOf(next)
+    if (nextHash === currentHash) return
+    if (current.view === 'note' && next.view === 'note') {
+      const stack = backRef.current
+      if (stack[stack.length - 1] !== currentHash) stack.push(currentHash)
     }
-    else {
-      const parts = target.split('/').map(safeDecode)
-      if (!modules.some((m) => m.id === parts[0])) return
-      next = { view: 'module', id: parts[0], sub: parts.slice(1).join('/') }
-    }
-    window.location.hash = hashOf(next)
+    forwardRef.current = []
+    window.location.hash = nextHash
     setRoute(next)
+  }, [])
+
+  // Vuelve o avanza en el historial sin registrar el salto como navegación.
+  const goHistory = useCallback((direction) => {
+    const source = direction === 'back' ? backRef : forwardRef
+    const target = source.current.pop()
+    if (!target) return false
+    const current = routeRef.current
+    if (current.view === 'note') {
+      const other = direction === 'back' ? forwardRef : backRef
+      other.current.push(hashOf(current))
+    }
+    const next = parseHash(target)
+    window.location.hash = target
+    setRoute(next)
+    return true
   }, [])
 
   useEffect(() => {
@@ -315,6 +351,26 @@ export default function App() {
         return
       }
       if (commandsOpen) return
+
+      // Historial de notas. Se ignora dentro de un campo para no pisar el
+      // movimiento del cursor de texto.
+      if (!searchOpen && !splitPickerOpen && !settingsOpen) {
+        const tag = e.target?.tagName
+        const typing =
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          e.target?.isContentEditable
+        if (!typing && matches(e, shortcuts.historyBack)) {
+          if (goHistory('back')) e.preventDefault()
+          return
+        }
+        if (!typing && matches(e, shortcuts.historyForward)) {
+          if (goHistory('forward')) e.preventDefault()
+          return
+        }
+      }
+
       if (!searchOpen && noteMode && matches(e, shortcuts.splitView)) {
         e.preventDefault()
         setSplitPickerOpen(true)
@@ -335,7 +391,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.

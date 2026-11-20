@@ -24,6 +24,20 @@ export const SHORTCUT_ACTIONS = [
     scope: 'global',
   },
   {
+    id: 'historyBack',
+    label: 'Nota anterior del historial',
+    where: 'Global, fuera de un campo',
+    def: 'Ctrl+ArrowLeft',
+    scope: 'global',
+  },
+  {
+    id: 'historyForward',
+    label: 'Nota siguiente del historial',
+    where: 'Global, fuera de un campo',
+    def: 'Ctrl+ArrowRight',
+    scope: 'global',
+  },
+  {
     id: 'prevCard',
     label: 'Tarjeta anterior',
     where: 'Inicio',
