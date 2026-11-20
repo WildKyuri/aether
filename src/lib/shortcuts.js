@@ -68,6 +68,8 @@ export const FIXED_SHORTCUTS = [
   { label: 'Mover el cursor por los resultados', where: 'Búsqueda', keys: ['ArrowUp', 'ArrowDown'] },
   { label: 'Cambiar entre Notas y Rutas', where: 'Búsqueda', keys: 'Tab' },
   { label: 'Abrir el resultado seleccionado', where: 'Búsqueda', keys: 'Enter' },
+  { label: 'Cambiar de panel en la pantalla dividida', where: 'Nota dividida', keys: ['s h', 's l'] },
+  { label: 'Cerrar el panel activo de la pantalla dividida', where: 'Nota dividida', keys: 'Ctrl+W' },
   { label: 'Añadir tarea o guardar la edición', where: 'Tareas', keys: 'Enter' },
   { label: 'Cancelar la edición de una tarea', where: 'Tareas', keys: 'Escape' },
   { label: 'DevTools', where: 'Solo con npm run dev', keys: 'F12' },
