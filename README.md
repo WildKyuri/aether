@@ -136,11 +136,15 @@ El explorador muestra una sección **Imágenes y PDF** arriba de las notas, con 
 
 - Copiar al portapapeles el Markdown completo de la nota abierta, incluido el frontmatter.
 - Elegir cualquier nota por nombre o ruta y copiarla.
+- Crear una nota: elegir carpeta, validar el nombre, abrir el duplicado sin sobrescribirlo o crearla y abrirla en Obsidian.
+- Mover una nota, `.excalidraw`, `.canvas` o archivo oculto a `.trash`, siempre después de una confirmación explícita.
 - Abrir una nota elegida en Aether.
 - Abrir la nota actual en Obsidian o mostrarla en el gestor de archivos.
 - Exportar la nota actual o cualquier nota elegida a PDF, con su tema o en modo impresión.
 
 La exportación reutiliza `~/.config/fish/functions/oexport.fish` sin modificarla. Aether pasa la ruta elegida como primer argumento; `oexport` abre esa nota y ejecuta Better Export PDF dentro de Obsidian. Si Obsidian no está abierto, Aether lo inicia y espera a que carguen sus plugins. El PDF se guarda en `$OB_EXPORT_DIR` o, si esa variable no existe, en `~/Documentos`. Esta acción necesita `fish`, Obsidian CLI, Better Export PDF y los helpers externos de `oexport`.
+
+Crear y mover a la papelera reproducen las reglas de `onew` y `odel` con formularios nativos; no ejecutan sus menús `fzf` ni modifican las funciones fish. El proceso principal vuelve a validar todas las rutas. La papelera solo se habilita si `.obsidian/app.json` declara `"trashOption": "local"` y llama `obsidian delete` sin `permanent`.
 
 ## Configuración
 
@@ -220,7 +224,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `scripts/extract-tikzjax.cjs`: saca el motor TikZJax del plugin de Obsidian a `public/tikzjax.js`.
 - `electron/vault.cjs`: índice incremental, notas, tareas, búsqueda, portadas y PlantUML.
 - `electron/main.cjs`: ventana, protocolo `vault://`, IPC, watcher y proceso PTY.
-- `electron/command-actions.cjs`: puente seguro entre la paleta y `oexport`.
+- `electron/command-actions.cjs`: validación segura de crear/papelera y puente con `oexport`.
 - `electron/terminal-config.cjs`: lectores de foot, kitty, alacritty y ghostty, resolución del shell y tema de xterm.
 - `electron/preload.cjs`: puente `window.aether` (vault, terminal y ajustes).
 - `electron-builder.yml` y `build/icon.png`: empaquetado AppImage.

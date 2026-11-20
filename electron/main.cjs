@@ -425,6 +425,22 @@ function registerIpc() {
   ipcMain.handle('commands:export-pdf', (_e, rel, options) =>
     commandActions.exportPdf(rel, options || {}),
   )
+  ipcMain.handle('commands:list-folders', (_e, query) =>
+    commandActions.listFolders(query),
+  )
+  ipcMain.handle('commands:list-deletable', (_e, query) =>
+    commandActions.listDeletable(query),
+  )
+  ipcMain.handle('commands:create-note', async (_e, folder, name) => {
+    const result = await commandActions.createNote(folder, name)
+    if (win && !win.isDestroyed()) win.webContents.send('vault:changed', result.rel)
+    return result
+  })
+  ipcMain.handle('commands:trash-file', async (_e, rel) => {
+    const result = await commandActions.trashFile(rel)
+    if (win && !win.isDestroyed()) win.webContents.send('vault:changed', result.rel)
+    return result
+  })
   ipcMain.handle('settings:get', () => {
     const config = terminalSettings()
     return {

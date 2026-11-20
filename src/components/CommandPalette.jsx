@@ -7,14 +7,36 @@ import {
   CornerDownLeft,
   ExternalLink,
   FileOutput,
+  FilePlus2,
   FileText,
+  Folder,
   FolderOpen,
   LoaderCircle,
   Search,
+  Trash2,
+  TriangleAlert,
 } from 'lucide-react'
 import { vault } from '../lib/api'
 
 const ACTIONS = [
+  {
+    id: 'create-note',
+    label: 'Crear una nota nueva',
+    detail: 'Elige la carpeta, escribe el nombre y ábrela en Obsidian',
+    icon: FilePlus2,
+    mode: 'folders',
+    operation: 'create',
+    keywords: 'crear nueva nota onew carpeta obsidian',
+  },
+  {
+    id: 'delete-note',
+    label: 'Mover una nota o archivo a .trash',
+    detail: 'Elige el archivo y confirma antes de enviarlo a la papelera',
+    icon: Trash2,
+    mode: 'delete',
+    operation: 'delete',
+    keywords: 'eliminar borrar nota archivo odel trash papelera',
+  },
   {
     id: 'copy-current',
     label: 'Copiar la nota abierta',
@@ -105,6 +127,10 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
   const [operation, setOperation] = useState(null)
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState([])
+  const [folders, setFolders] = useState([])
+  const [files, setFiles] = useState([])
+  const [selectedFolder, setSelectedFolder] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState(null)
   const [cursor, setCursor] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
@@ -115,6 +141,10 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
     setOperation(null)
     setQuery('')
     setNotes([])
+    setFolders([])
+    setFiles([])
+    setSelectedFolder(null)
+    setPendingDelete(null)
     setCursor(0)
     setBusy(false)
     setMessage(null)
@@ -156,7 +186,48 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
     }
   }, [open, mode, query])
 
-  const list = mode === 'commands' ? commands : notes
+  useEffect(() => {
+    if (!open || (mode !== 'folders' && mode !== 'delete')) return
+    let alive = true
+    const id = window.setTimeout(() => {
+      setBusy(true)
+      const request =
+        mode === 'folders'
+          ? window.aether.commands.listFolders(query.trim())
+          : window.aether.commands.listDeletable(query.trim())
+      Promise.resolve(request)
+        .then((result) => {
+          if (!alive) return
+          if (mode === 'folders') setFolders(result || [])
+          else setFiles(result || [])
+          setCursor(0)
+        })
+        .catch((error) => {
+          if (alive) {
+            setMessage({
+              type: 'error',
+              text: error.message || 'No se pudieron listar las rutas del vault.',
+            })
+          }
+        })
+        .finally(() => alive && setBusy(false))
+    }, query ? 140 : 0)
+    return () => {
+      alive = false
+      window.clearTimeout(id)
+    }
+  }, [open, mode, query])
+
+  const list =
+    mode === 'commands'
+      ? commands
+      : mode === 'notes'
+        ? notes
+        : mode === 'folders'
+          ? folders
+          : mode === 'delete'
+            ? files
+            : []
 
   const runOnNote = useCallback(
     async (action, rel) => {
@@ -217,15 +288,105 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
         window.setTimeout(() => inputRef.current?.focus(), 0)
         return
       }
+      if (command.mode) {
+        setMode(command.mode)
+        setOperation(command.operation)
+        setQuery('')
+        setCursor(0)
+        setMessage(null)
+        window.setTimeout(() => inputRef.current?.focus(), 0)
+        return
+      }
       runOnNote(command.operation, currentNote)
     },
     [busy, currentNote, runOnNote],
   )
 
+  const createNote = useCallback(async () => {
+    if (!selectedFolder || busy) return
+    const name = query.trim()
+    if (!name) {
+      setMessage({ type: 'error', text: 'Escribe el nombre de la nota.' })
+      return
+    }
+    setBusy(true)
+    setMessage({ type: 'busy', text: `Creando ${name}…` })
+    try {
+      const result = await window.aether.commands.createNote(selectedFolder.rel, name)
+      setMode('commands')
+      setOperation(null)
+      setSelectedFolder(null)
+      setQuery('')
+      setCursor(0)
+      setMessage({
+        type: 'ok',
+        text: result.existing
+          ? `La nota ya existía; se abrió en Obsidian: ${result.rel}`
+          : `Nota creada y abierta en Obsidian: ${result.rel}`,
+      })
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'No se pudo crear la nota.' })
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, query, selectedFolder])
+
+  const trashFile = useCallback(async () => {
+    if (!pendingDelete || busy) return
+    setBusy(true)
+    setMessage({ type: 'busy', text: `Moviendo ${pendingDelete.name} a .trash…` })
+    try {
+      const result = await window.aether.commands.trashFile(pendingDelete.rel)
+      setMode('commands')
+      setOperation(null)
+      setPendingDelete(null)
+      setQuery('')
+      setCursor(0)
+      setMessage({ type: 'ok', text: `Movido a .trash: ${result.rel}` })
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: error?.message || 'No se pudo mover el archivo a .trash.',
+      })
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, pendingDelete])
+
+  const goBack = useCallback(() => {
+    if (busy) return
+    if (mode === 'create') {
+      setMode('folders')
+      setSelectedFolder(null)
+    } else if (mode === 'confirm-delete') {
+      setMode('delete')
+      setPendingDelete(null)
+    } else {
+      setMode('commands')
+      setOperation(null)
+    }
+    setQuery('')
+    setCursor(0)
+    setMessage(null)
+    window.setTimeout(() => inputRef.current?.focus(), 0)
+  }, [busy, mode])
+
   const choose = useCallback(
     (item) => {
       if (mode === 'commands') chooseCommand(item)
-      else if (item) runOnNote(operation, item.rel)
+      else if (mode === 'notes' && item) runOnNote(operation, item.rel)
+      else if (mode === 'folders' && item) {
+        setSelectedFolder(item)
+        setMode('create')
+        setQuery('')
+        setMessage(null)
+        window.setTimeout(() => inputRef.current?.focus(), 0)
+      } else if (mode === 'delete' && item) {
+        setPendingDelete(item)
+        setMode('confirm-delete')
+        setQuery('')
+        setMessage(null)
+      }
     },
     [chooseCommand, mode, operation, runOnNote],
   )
@@ -235,31 +396,45 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
     const onKey = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        if (mode === 'confirm-delete') goBack()
+        else onClose()
       } else if (event.key === 'ArrowDown') {
         event.preventDefault()
         setCursor((value) => Math.min(value + 1, Math.max(list.length - 1, 0)))
       } else if (event.key === 'ArrowUp') {
         event.preventDefault()
         setCursor((value) => Math.max(value - 1, 0))
-      } else if (event.key === 'Enter' && !busy) {
+      } else if (event.key === 'Enter' && !busy && mode === 'create') {
+        event.preventDefault()
+        createNote()
+      } else if (event.key === 'Enter' && !busy && mode !== 'confirm-delete') {
         event.preventDefault()
         choose(list[cursor])
-      } else if (event.key === 'Backspace' && mode === 'notes' && !query) {
+      } else if (
+        event.key === 'Backspace' &&
+        ['notes', 'folders', 'delete', 'create'].includes(mode) &&
+        !query
+      ) {
         event.preventDefault()
-        setMode('commands')
-        setOperation(null)
-        setCursor(0)
+        goBack()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, choose, cursor, list, mode, onClose, open, query])
+  }, [busy, choose, createNote, cursor, goBack, list, mode, onClose, open, query])
 
   if (!open) return null
 
   const pickerTitle =
-    operation === 'copy'
+    mode === 'folders'
+      ? 'Elige la carpeta de la nota nueva'
+      : mode === 'create'
+        ? `Crear en ${selectedFolder?.rel === '.' ? 'la raíz del vault' : selectedFolder?.rel}`
+        : mode === 'delete'
+          ? 'Elige el archivo que se moverá a .trash'
+          : mode === 'confirm-delete'
+            ? 'Confirmar movimiento a .trash'
+            : operation === 'copy'
       ? 'Elegir nota para copiar'
       : operation === 'open-aether'
         ? 'Elegir nota para abrir'
@@ -277,14 +452,9 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
         className="animate-pop w-full max-w-[680px] overflow-hidden rounded-2xl border border-white/12 bg-[#121316]/95 shadow-2xl shadow-black/65 backdrop-blur-2xl"
       >
         <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3">
-          {mode === 'notes' ? (
+          {mode !== 'commands' ? (
             <button
-              onClick={() => {
-                setMode('commands')
-                setOperation(null)
-                setQuery('')
-                setCursor(0)
-              }}
+              onClick={goBack}
               aria-label="Volver a los comandos"
               className="rounded-lg p-1 text-white/45 transition-colors hover:bg-white/10 hover:text-white"
             >
@@ -296,13 +466,25 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
           <input
             ref={inputRef}
             value={query}
-            disabled={busy && message?.type === 'busy'}
+            disabled={mode === 'confirm-delete' || (busy && message?.type === 'busy')}
             onChange={(event) => {
               setQuery(event.target.value)
               setCursor(0)
               setMessage(null)
             }}
-            placeholder={mode === 'commands' ? 'Escribe un comando…' : 'Busca una nota por nombre o ruta…'}
+            placeholder={
+              mode === 'commands'
+                ? 'Escribe un comando…'
+                : mode === 'folders'
+                  ? 'Busca una carpeta por nombre o ruta…'
+                  : mode === 'create'
+                    ? 'Nombre de la nota…'
+                    : mode === 'delete'
+                      ? 'Busca un archivo por nombre o ruta…'
+                      : mode === 'confirm-delete'
+                        ? pendingDelete?.rel || ''
+                        : 'Busca una nota por nombre o ruta…'
+            }
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30 disabled:opacity-45"
             style={{ userSelect: 'text' }}
           />
@@ -311,15 +493,74 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
           </kbd>
         </div>
 
-        {mode === 'notes' && (
+        {mode !== 'commands' && (
           <div className="border-b border-white/[0.07] px-4 py-2 text-[10px] font-semibold text-white/40">
             {pickerTitle}
           </div>
         )}
 
         <div className="max-h-[54vh] min-h-[180px] overflow-y-auto p-1.5">
-          {list.map((item, index) => {
-            const Icon = mode === 'commands' ? item.icon : FileText
+          {mode === 'create' ? (
+            <div className="flex min-h-[180px] flex-col items-center justify-center gap-4 px-6 text-center">
+              <div className="grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04]">
+                <FilePlus2 size={18} className="text-accent/80" />
+              </div>
+              <div>
+                <p className="text-[13px] font-semibold text-white/90">
+                  {query.trim() ? query.trim().replace(/\.md$/, '') || '.md' : 'Nota nueva'}
+                </p>
+                <p className="mt-1 text-[10.5px] text-white/40">
+                  {selectedFolder?.rel === '.' ? 'Raíz del vault' : selectedFolder?.rel}
+                </p>
+              </div>
+              <button
+                onClick={createNote}
+                disabled={busy || !query.trim()}
+                className="rounded-lg border border-accent/30 bg-accent/15 px-4 py-2 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                Crear y abrir en Obsidian
+              </button>
+            </div>
+          ) : mode === 'confirm-delete' ? (
+            <div className="flex min-h-[220px] flex-col items-center justify-center px-8 text-center">
+              <div className="grid h-12 w-12 place-items-center rounded-full border border-red-400/25 bg-red-400/10">
+                <TriangleAlert size={20} className="text-red-300/90" />
+              </div>
+              <p className="mt-4 text-[13px] font-semibold text-white/90">
+                ¿Mover este archivo a .trash?
+              </p>
+              <p className="mt-2 max-w-[520px] break-all text-[10.5px] leading-relaxed text-white/50">
+                {pendingDelete?.rel}
+              </p>
+              <p className="mt-3 text-[10px] text-white/35">
+                No se eliminará permanentemente. Obsidian lo enviará a la papelera local.
+              </p>
+              <div className="mt-5 flex items-center gap-2">
+                <button
+                  onClick={goBack}
+                  disabled={busy}
+                  className="rounded-lg border border-white/12 bg-white/[0.04] px-4 py-2 text-[11px] text-white/70 hover:bg-white/[0.08] disabled:opacity-35"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={trashFile}
+                  disabled={busy}
+                  className="rounded-lg border border-red-400/30 bg-red-400/15 px-4 py-2 text-[11px] font-semibold text-red-200 hover:bg-red-400/20 disabled:opacity-35"
+                >
+                  Mover a .trash
+                </button>
+              </div>
+            </div>
+          ) : list.map((item, index) => {
+            const Icon =
+              mode === 'commands'
+                ? item.icon
+                : mode === 'folders'
+                  ? Folder
+                  : mode === 'delete'
+                    ? Trash2
+                    : FileText
             const disabled = mode === 'commands' && item.current && !currentNote
             return (
               <button
@@ -336,14 +577,22 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12.5px] font-semibold text-white/90">
-                    {mode === 'commands' ? item.label : item.name}
+                     {mode === 'commands'
+                       ? item.label
+                       : mode === 'folders' && item.rel === '.'
+                         ? 'Raíz del vault'
+                         : item.name}
                   </p>
                   <p className="mt-0.5 truncate text-[10px] text-white/35">
                     {mode === 'commands'
                       ? disabled
                         ? 'Necesita una nota abierta'
                         : item.detail
-                      : item.dir === '.'
+                      : mode === 'folders'
+                        ? item.rel === '.'
+                          ? 'Crear directamente en la raíz'
+                          : item.rel
+                        : item.dir === '.'
                         ? 'raíz del vault'
                         : item.dir}
                   </p>
@@ -355,7 +604,7 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
             )
           })}
 
-          {!busy && list.length === 0 && (
+          {!busy && !['create', 'confirm-delete'].includes(mode) && list.length === 0 && (
             <div className="grid min-h-[180px] place-items-center text-center text-[12px] text-white/35">
               <div>
                 <Search size={18} className="mx-auto mb-2 text-white/25" />
@@ -383,13 +632,25 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
                 {message.text}
               </p>
             ) : (
-              <span>{mode === 'commands' ? `${commands.length} comandos` : `${notes.length} notas`}</span>
+              <span>
+                {mode === 'commands'
+                  ? `${commands.length} comandos`
+                  : mode === 'folders'
+                    ? `${folders.length} carpetas`
+                    : mode === 'delete'
+                      ? `${files.length} archivos`
+                      : mode === 'create'
+                        ? 'La extensión .md es opcional'
+                        : mode === 'confirm-delete'
+                          ? 'Confirmación obligatoria'
+                          : `${notes.length} notas`}
+              </span>
             )}
           </div>
           <span className="flex shrink-0 items-center gap-2">
-            {mode === 'notes' && <span>Retroceso volver</span>}
-            <span>↑↓ mover</span>
-            <span>Enter ejecutar</span>
+            {mode !== 'commands' && <span>Retroceso volver</span>}
+            {!['create', 'confirm-delete'].includes(mode) && <span>↑↓ mover</span>}
+            {mode !== 'confirm-delete' && <span>Enter ejecutar</span>}
           </span>
         </div>
       </div>
