@@ -77,7 +77,7 @@ export default function SplitBanner({
       <div className="absolute right-4 top-3 z-20 flex items-center gap-1.5">
         <button
           onClick={onReplace}
-          title="Reemplazar segunda nota"
+          title="Reemplazar segunda nota (Ctrl+T)"
           aria-label="Reemplazar segunda nota"
           className="grid h-7 w-7 place-items-center rounded-lg border border-white/12 bg-black/30 text-white/60 backdrop-blur transition-colors hover:bg-black/50 hover:text-white"
         >

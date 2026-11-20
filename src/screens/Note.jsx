@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   CalendarDays,
@@ -115,10 +115,14 @@ export default function Note({
   const [secondaryRendering, setSecondaryRendering] = useState(false)
   const [secondaryRenderError, setSecondaryRenderError] = useState(null)
   const [activePane, setActivePane] = useState('left')
+  const [splitHint, setSplitHint] = useState(false)
   const hasSplit = Boolean(secondaryRel)
   const pageRef = useRef(null)
   const contentRef = useRef(null)
   const leftScrollRef = useRef(null)
+  const rightScrollRef = useRef(null)
+  const prefixRef = useRef(0)
+  const hintTimerRef = useRef(0)
   const readingPositionRef = useRef({ single: 0, split: 0, wasSplit: false })
   const articleRef = useRef(null)
   const secondaryArticleRef = useRef(null)
@@ -178,6 +182,113 @@ export default function Note({
     setTermOpen(false)
     stopSession('note')
   }, [secondaryRel])
+
+  // Cambia el panel activo y le da el foco para que las teclas de desplazamiento
+  // muevan esa columna y no la página.
+  const focusPane = useCallback((side) => {
+    setActivePane(side)
+    window.requestAnimationFrame(() => {
+      const target = side === 'left' ? leftScrollRef.current : rightScrollRef.current
+      target?.focus({ preventScroll: true })
+    })
+  }, [])
+
+  // Un clic en un enlace o botón de la nota no debe robarle el foco.
+  const activatePane = useCallback(
+    (side, event) => {
+      if (event?.target?.closest?.('a, button, input, textarea, select, summary, [role="button"]')) {
+        return
+      }
+      focusPane(side)
+    },
+    [focusPane]
+  )
+
+  // Al cerrar la pantalla dividida el panel activo vuelve a la izquierda, para
+  // que la próxima división no herede el foco de la anterior.
+  useEffect(() => {
+    if (!hasSplit) setActivePane('left')
+  }, [hasSplit])
+
+  // Pantalla dividida con las teclas de nvim: `s` y luego `h`/`l` cambian de
+  // panel; `Ctrl+W` cierra el panel activo. Si el foco está en un campo o en la
+  // terminal, las teclas pertenecen al campo o al shell.
+  useEffect(() => {
+    if (!keysActive || !hasSplit) {
+      window.clearTimeout(hintTimerRef.current)
+      prefixRef.current = 0
+      setSplitHint(false)
+      return undefined
+    }
+
+    const closeActive = () => {
+      if (activePane === 'right' || !secondaryRel) {
+        onCloseSplit()
+        return
+      }
+      // Cerrar el panel izquierdo deja la nota derecha como nota única.
+      const keep = secondaryRel
+      onCloseSplit()
+      onNavigate(`nota/${keep}`)
+    }
+
+    const onKey = (event) => {
+      if (event.target?.closest?.('.aether-term')) return
+      const tag = event.target?.tagName
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        event.target?.isContentEditable
+      ) {
+        return
+      }
+      const key = String(event.key).toLowerCase()
+      const hasCtrl = event.ctrlKey || event.metaKey
+
+      if (hasCtrl && !event.altKey && !event.shiftKey && key === 'w') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeActive()
+        return
+      }
+
+      if (hasCtrl || event.altKey || event.shiftKey || event.repeat) return
+
+      if (event.key === 'Escape') {
+        window.clearTimeout(hintTimerRef.current)
+        prefixRef.current = 0
+        setSplitHint(false)
+        return
+      }
+
+      if (key === 's') {
+        event.preventDefault()
+        prefixRef.current = Date.now() + 1000
+        setSplitHint(true)
+        window.clearTimeout(hintTimerRef.current)
+        hintTimerRef.current = window.setTimeout(() => {
+          prefixRef.current = 0
+          setSplitHint(false)
+        }, 1000)
+        return
+      }
+
+      if (Date.now() > prefixRef.current) return
+      if (key !== 'h' && key !== 'l') return
+      event.preventDefault()
+      prefixRef.current = 0
+      window.clearTimeout(hintTimerRef.current)
+      setSplitHint(false)
+      focusPane(key === 'h' ? 'left' : 'right')
+    }
+
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.clearTimeout(hintTimerRef.current)
+    }
+  }, [activePane, focusPane, hasSplit, keysActive, onCloseSplit, onNavigate, secondaryRel])
 
   const { cornell, theme } = noteStyle(data)
   const { cornell: secondaryCornell, theme: secondaryTheme } = noteStyle(secondaryData)
@@ -373,7 +484,7 @@ export default function Note({
             leftModule={module}
             rightModule={rightModule}
             active={activePane}
-            onActivate={setActivePane}
+            onActivate={focusPane}
             onOpenObsidian={openInObsidian}
             onReplace={onReplaceSecondary}
             onClose={onCloseSplit}
@@ -426,10 +537,11 @@ export default function Note({
               hasSplit ? `split-note-pane${activePane === 'left' ? ' is-active' : ''}` : 'min-w-0'
             }
             aria-label={hasSplit ? `Nota izquierda: ${data.title}` : undefined}
-            onMouseDown={hasSplit ? () => setActivePane('left') : undefined}
+            onMouseDown={hasSplit ? (event) => activatePane('left', event) : undefined}
           >
             <div
               ref={leftScrollRef}
+              tabIndex={hasSplit ? -1 : undefined}
               onScroll={(event) => {
                 if (hasSplit) readingPositionRef.current.split = event.currentTarget.scrollTop
               }}
@@ -463,9 +575,9 @@ export default function Note({
             <section
               className={`split-note-pane${activePane === 'right' ? ' is-active' : ''}`}
               aria-label={`Nota derecha: ${secondaryData?.title || secondaryRel}`}
-              onMouseDown={() => setActivePane('right')}
+              onMouseDown={(event) => activatePane('right', event)}
             >
-              <div className="split-note-scroll">
+              <div ref={rightScrollRef} tabIndex={-1} className="split-note-scroll">
                 {secondaryLoading && !secondaryData ? (
                   <div className="note-panel min-h-full rounded-2xl px-6 py-7">
                     <Loading label="Abriendo la segunda nota…" />
@@ -650,6 +762,24 @@ export default function Note({
           document.body,
         )}
       </div>
+
+      {hasSplit && splitHint && (
+        <div className="pointer-events-none absolute bottom-[118px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-white/12 bg-[#0b0d11]/92 px-3 py-2 text-[10.5px] text-white/55 shadow-lg shadow-black/45 backdrop-blur">
+          <span>
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-white/75">s</kbd>{' '}
+            y luego{' '}
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-white/75">h</kbd>{' '}
+            izquierda ·{' '}
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-white/75">l</kbd>{' '}
+            derecha
+          </span>
+          <span className="text-white/20">|</span>
+          <span>
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] text-white/75">Ctrl+W</kbd>{' '}
+            cierra el panel activo
+          </span>
+        </div>
+      )}
     </main>
   )
 }

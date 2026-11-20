@@ -309,6 +309,10 @@ body {
   scrollbar-gutter: stable;
 }
 
+.split-note-scroll:focus {
+  outline: none;
+}
+
 .split-note-divider {
   width: 1px;
   min-height: 0;
