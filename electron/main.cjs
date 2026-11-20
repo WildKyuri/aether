@@ -328,6 +328,7 @@ function registerIpc() {
   ipcMain.handle('vault:list', (_e, rel, deep) => vault.list(rel, deep))
   ipcMain.handle('vault:note', (_e, rel) => vault.note(rel))
   ipcMain.handle('vault:search', (_e, q) => vault.search(q))
+  ipcMain.handle('vault:paths', (_e, q) => vault.paths(q))
   ipcMain.handle('vault:tasks', () => vault.tasks())
   ipcMain.handle('vault:add-task', (_e, task) => vault.addTask(task))
   ipcMain.handle('vault:toggle-task', (_e, line, done, expect) => vault.toggleTask(line, done, expect))

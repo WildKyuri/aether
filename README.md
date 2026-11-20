@@ -99,6 +99,20 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 - Limitaciones: `alpha` y `blur` de foot no se replican (xterm.js no tiene transparencia de fondo real); el resto sí.
 - `TERM=xterm-256color`, `COLORTERM=truecolor`.
 
+## Buscador
+
+`Ctrl+K` (o `/` fuera de un campo) abre un modal con dos modos; `Tab` cambia entre ellos.
+
+| Modo | Qué busca | Acción |
+| --- | --- | --- |
+| **Notas** | Texto de todas las notas, mínimo dos caracteres; ordena por coincidencia en el nombre y fecha, con fragmento resaltado | Abre la nota |
+| **Rutas** | Carpetas, PDF e imágenes por nombre y ruta; la consulta vacía lista las carpetas de la raíz | Abre la carpeta en su sección o el archivo en su visor |
+
+- Los resultados de rutas se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
+- Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `Ventas`, `Finanzas`, `La IA`); el resto usa `carpeta/<ruta>`.
+- Los vídeos no aparecen: todavía no tienen visor.
+- `vault.paths(q)` vive en `electron/vault.cjs` y se expone como `paths` en el puente.
+
 ## PDF e imágenes
 
 El explorador muestra una sección **Imágenes y PDF** arriba de las notas, con las imágenes y los PDF sueltos de la carpeta actual (los vídeos quedan fuera: solo se usan como portada del carrusel). Un clic abre el visor correspondiente en su propia pantalla, con la cabecera y el dock intactos.
@@ -153,7 +167,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
-- `Ctrl+K` o `/` abren la búsqueda; dentro, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
+- `Ctrl+K` o `/` abren la búsqueda; dentro, `Tab` cambia entre Notas y Rutas, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - Visor de imágenes: `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta a la ventana.
 - `Ctrl+,` abre la configuración; los atajos editables se cambian ahí y se guardan en `~/.config/aether.json`.
@@ -172,6 +186,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
+- `src/components/Search.jsx`: buscador con los modos Notas y Rutas.
 - `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.
 - `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.
 - `src/lib/format.js`: tamaño legible de los archivos del vault.

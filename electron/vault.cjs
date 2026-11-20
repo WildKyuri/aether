@@ -378,6 +378,75 @@ async function search(query) {
   return hits.slice(0, 40)
 }
 
+/* ------------------------------------------------------------------ */
+/* Rutas: carpetas y archivos para el segundo modo del buscador        */
+/* ------------------------------------------------------------------ */
+
+const fold = (s = '') =>
+  String(s)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+
+// 0 nombre exacto, 1 empieza el nombre, 2 empieza una palabra, 3 nombre
+// contiene, 4 solo coincide la ruta. -1 no coincide.
+function pathScore(name, rel, q) {
+  const n = fold(name)
+  const p = fold(rel)
+  if (n === q) return 0
+  if (n.startsWith(q)) return 1
+  if (n.split(/[\s._-]+/).some((word) => word.startsWith(q))) return 2
+  if (n.includes(q)) return 3
+  if (p.includes(q)) return 4
+  return -1
+}
+
+async function paths(query) {
+  const q = fold(String(query || '').trim())
+  const index = await walkIndex()
+  const folders = index.folders.filter((f) => f.rel !== '.')
+  const files = index.images.filter((m) => m.kind !== 'video')
+
+  // Sin consulta: las carpetas de la raíz como punto de partida.
+  if (!q) {
+    return {
+      folders: folders
+        .filter((f) => f.parent === '.')
+        .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }))
+        .slice(0, 60)
+        .map((f) => ({ rel: f.rel, name: f.name, parent: f.parent, count: f.count })),
+      files: [],
+    }
+  }
+
+  const rank = (list, scoreOf) =>
+    list
+      .map((item) => ({ item, score: scoreOf(item) }))
+      .filter((row) => row.score >= 0)
+      .sort(
+        (a, b) =>
+          a.score - b.score ||
+          a.item.rel.length - b.item.rel.length ||
+          a.item.name.localeCompare(b.item.name, 'es', { numeric: true })
+      )
+
+  return {
+    folders: rank(folders, (f) => pathScore(f.name, f.rel, q))
+      .slice(0, 40)
+      .map(({ item: f }) => ({ rel: f.rel, name: f.name, parent: f.parent, count: f.count })),
+    files: rank(files, (m) => pathScore(m.name, m.rel, q))
+      .slice(0, 40)
+      .map(({ item: m }) => ({
+        rel: m.rel,
+        name: m.name,
+        kind: m.kind,
+        dir: m.dir,
+        mtimeMs: m.mtimeMs,
+        size: m.size,
+      })),
+  }
+}
+
 function parseTasks(raw) {
   const lines = raw.split(/\r?\n/)
   const tasks = []
@@ -984,6 +1053,7 @@ module.exports = {
   list,
   note,
   search,
+  paths,
   tasks,
   addTask,
   toggleTask,

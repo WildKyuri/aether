@@ -7,6 +7,7 @@ const vault = {
   list: (rel, deep) => ipcRenderer.invoke('vault:list', rel, deep),
   note: (rel) => ipcRenderer.invoke('vault:note', rel),
   search: (q) => ipcRenderer.invoke('vault:search', q),
+  paths: (q) => ipcRenderer.invoke('vault:paths', q),
   tasks: () => ipcRenderer.invoke('vault:tasks'),
   addTask: (task) => ipcRenderer.invoke('vault:add-task', task),
   toggleTask: (line, done, expect) => ipcRenderer.invoke('vault:toggle-task', line, done, expect),
