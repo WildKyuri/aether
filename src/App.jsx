@@ -26,6 +26,7 @@ import { Empty, Loading } from './components/Empty'
 
 const Search = lazy(() => import('./components/Search'))
 const CommandPalette = lazy(() => import('./components/CommandPalette'))
+const SplitPicker = lazy(() => import('./components/SplitPicker'))
 const Settings = lazy(() => import('./components/Settings'))
 const Home = lazy(() => import('./screens/Home'))
 const Tasks = lazy(() => import('./screens/Tasks'))
@@ -86,6 +87,8 @@ export default function App() {
   const [route, setRoute] = useState(parseHash)
   const [searchOpen, setSearchOpen] = useState(false)
   const [commandsOpen, setCommandsOpen] = useState(false)
+  const [splitPickerOpen, setSplitPickerOpen] = useState(false)
+  const [splitRel, setSplitRel] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcuts, setShortcuts] = useState(DEFAULT_SHORTCUTS)
   const [terminal, setTerminal] = useState({ shell: 'auto', profile: 'auto' })
@@ -251,6 +254,15 @@ export default function App() {
       : activeModule.id
   const noteRel = noteMode ? (route.view === 'note' ? route.path : activeModule.note) : null
 
+  useEffect(() => {
+    if (!noteMode) {
+      setSplitRel(null)
+      setSplitPickerOpen(false)
+    } else if (splitRel === noteRel) {
+      setSplitRel(null)
+    }
+  }, [noteMode, noteRel, splitRel])
+
   // Esc cierra configuración o búsqueda, vuelve de una nota y luego a Inicio.
   useEffect(() => {
     const onKey = (e) => {
@@ -260,6 +272,7 @@ export default function App() {
         e.preventDefault()
         setSearchOpen(false)
         setCommandsOpen(false)
+        setSplitPickerOpen(false)
         setSettingsOpen((v) => !v)
         return
       }
@@ -270,6 +283,10 @@ export default function App() {
         }
         if (commandsOpen) {
           setCommandsOpen(false)
+          return
+        }
+        if (splitPickerOpen) {
+          setSplitPickerOpen(false)
           return
         }
         if (searchOpen) {
@@ -289,15 +306,23 @@ export default function App() {
         return
       }
       if (settingsOpen) return
+      if (splitPickerOpen) return
       if (matches(e, shortcuts.commandPalette)) {
         e.preventDefault()
         setSearchOpen(false)
+        setSplitPickerOpen(false)
         setCommandsOpen((value) => !value)
         return
       }
       if (commandsOpen) return
+      if (!searchOpen && noteMode && matches(e, shortcuts.splitView)) {
+        e.preventDefault()
+        setSplitPickerOpen(true)
+        return
+      }
       if (matches(e, shortcuts.search)) {
         e.preventDefault()
+        setSplitPickerOpen(false)
         setSearchOpen((v) => !v)
         return
       }
@@ -310,13 +335,13 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
   useEffect(() => {
     const onKey = (e) => {
-      if (settingsOpen || searchOpen || commandsOpen) return
+      if (settingsOpen || searchOpen || commandsOpen || splitPickerOpen) return
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '')
       if (!digit) return
@@ -328,14 +353,16 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [settingsOpen, searchOpen, commandsOpen, navigate])
+  }, [settingsOpen, searchOpen, commandsOpen, splitPickerOpen, navigate])
 
   const titleName = browse
     ? route.path.split('/').pop()
     : mediaView
       ? basename(mediaRel)
       : noteMode
-        ? basename(noteRel)
+        ? splitRel
+          ? `${basename(noteRel)} + ${basename(splitRel)}`
+          : basename(noteRel)
         : activeModule.title ?? activeModule.label
 
   useEffect(() => {
@@ -364,7 +391,7 @@ export default function App() {
     if (route.view === 'note') {
       return [
         { label: activeModule.label, to: activeModule.id },
-        { label: basename(route.path) },
+        { label: splitRel ? `${basename(route.path)} + ${basename(splitRel)}` : basename(route.path) },
       ]
     }
     if (route.id === 'inicio') return [{ label: 'Inicio' }]
@@ -378,7 +405,7 @@ export default function App() {
         to: i < parts.length - 1 ? `${activeModule.id}/${parts.slice(0, i + 1).join('/')}` : undefined,
       })),
     ]
-  }, [route, activeModule, mediaView])
+  }, [route, activeModule, mediaView, splitRel])
 
   const badges = {
     tareas: overview?.tasks?.pending || 0,
@@ -426,7 +453,22 @@ export default function App() {
         />
       )
     }
-    if (noteMode) return <Note rel={noteRel} module={activeModule} onNavigate={navigate} onOpenNote={(rel) => navigate(`nota/${rel}`)} shortcuts={shortcuts} keysActive={!searchOpen && !commandsOpen && !settingsOpen} />
+    if (noteMode) {
+      return (
+        <Note
+          rel={noteRel}
+          module={activeModule}
+          secondaryRel={splitRel}
+          onNavigate={navigate}
+          onOpenNote={(rel) => navigate(`nota/${rel}`)}
+          onOpenSecondary={setSplitRel}
+          onReplaceSecondary={() => setSplitPickerOpen(true)}
+          onCloseSplit={() => setSplitRel(null)}
+          shortcuts={shortcuts}
+          keysActive={!searchOpen && !commandsOpen && !splitPickerOpen && !settingsOpen}
+        />
+      )
+    }
     switch (activeModule.screen) {
       case 'home':
         return (
@@ -479,15 +521,18 @@ export default function App() {
           onNavigate={navigate}
           onSearch={() => {
             setCommandsOpen(false)
+            setSplitPickerOpen(false)
             setSearchOpen(true)
           }}
           onCommands={() => {
             setSearchOpen(false)
+            setSplitPickerOpen(false)
             setCommandsOpen(true)
           }}
           onSettings={() => {
             setSearchOpen(false)
             setCommandsOpen(false)
+            setSplitPickerOpen(false)
             setSettingsOpen(true)
           }}
           onRefresh={refresh}
@@ -546,6 +591,19 @@ export default function App() {
             onOpenNote={(rel) => {
               navigate(`nota/${rel}`)
               setCommandsOpen(false)
+            }}
+          />
+        )}
+
+        {splitPickerOpen && noteMode && (
+          <SplitPicker
+            open
+            currentNote={noteRel}
+            replacing={Boolean(splitRel)}
+            onClose={() => setSplitPickerOpen(false)}
+            onSelect={(rel) => {
+              setSplitRel(rel)
+              setSplitPickerOpen(false)
             }}
           />
         )}

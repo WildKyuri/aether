@@ -131,6 +131,215 @@ body {
 }
 
 /* ---------------------------------------------------------------- */
+/* Pantalla dividida de notas                                        */
+/* ---------------------------------------------------------------- */
+
+.split-banner {
+  background: #0b0d11;
+}
+
+.split-banner-side {
+  position: absolute;
+  inset-block: 0;
+  width: 56%;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.84;
+  transition:
+    opacity 160ms ease,
+    filter 160ms ease;
+}
+
+.split-banner-side.is-active {
+  z-index: 2;
+  opacity: 1;
+}
+
+.split-banner-left {
+  left: 0;
+  clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+}
+
+.split-banner-right {
+  right: 0;
+  clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.split-banner-side::after {
+  position: absolute;
+  right: 18%;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--color-accent);
+  content: "";
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.split-banner-right::after {
+  right: 0;
+  left: 18%;
+}
+
+.split-banner-side.is-active::after {
+  opacity: 0.9;
+}
+
+.split-banner-copy {
+  position: absolute;
+  right: 18%;
+  bottom: 17px;
+  left: 27px;
+  z-index: 5;
+  min-width: 0;
+}
+
+.split-banner-right .split-banner-copy {
+  right: 64px;
+  left: 18%;
+}
+
+.split-banner-copy > span {
+  display: block;
+  overflow: hidden;
+  margin-bottom: 5px;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.15em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.split-banner-copy h1 {
+  overflow: hidden;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: clamp(19px, 2vw, 27px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-banner-copy p {
+  overflow: hidden;
+  margin-top: 6px;
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.split-banner-seam {
+  position: absolute;
+  top: -14px;
+  bottom: -14px;
+  left: 50%;
+  z-index: 10;
+  width: 1px;
+  transform: rotate(4deg);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(255, 255, 255, 0.38) 18%,
+    rgba(255, 255, 255, 0.22) 82%,
+    transparent
+  );
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.split-banner-obsidian {
+  position: absolute;
+  right: 17%;
+  bottom: 16px;
+  z-index: 7;
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(8px);
+}
+
+.split-banner-right .split-banner-obsidian {
+  right: 18px;
+}
+
+.split-banner-obsidian:hover {
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+}
+
+.split-note-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  gap: 12px;
+  overflow: hidden;
+}
+
+.split-note-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.split-note-pane.is-active {
+  border-color: rgba(242, 181, 150, 0.2);
+  box-shadow: 0 0 0 1px rgba(242, 181, 150, 0.035);
+}
+
+.split-note-scroll {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.split-note-divider {
+  width: 1px;
+  min-height: 0;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(255, 255, 255, 0.12) 8%,
+    rgba(255, 255, 255, 0.12) 92%,
+    transparent
+  );
+}
+
+@media (max-width: 1000px) {
+  .split-banner-copy h1 {
+    font-size: 18px;
+  }
+
+  .split-banner-copy p {
+    display: none;
+  }
+
+  .split-note-grid {
+    gap: 8px;
+  }
+
+  .split-note-pane .md-body {
+    font-size: 12.4px;
+  }
+}
+
+/* ---------------------------------------------------------------- */
 /* Notas Markdown                                                    */
 /* ---------------------------------------------------------------- */
 

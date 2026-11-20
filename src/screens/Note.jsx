@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   CalendarDays,
@@ -19,12 +19,14 @@ import Terminal from '../components/Terminal'
 import { stopSession } from '../lib/terminal'
 import { formatCombo, comboParts, matches } from '../lib/shortcuts'
 import Banner from '../components/Banner'
+import SplitBanner from '../components/SplitBanner'
 import { Empty, Loading } from '../components/Empty'
 import { useVault, useVaultData } from '../lib/vault'
 import { vault } from '../lib/api'
 import { renderMarkdown, slugify } from '../lib/markdown'
 import { hydrateNote } from '../lib/notePlugins'
 import { longDate, relativeTime } from '../lib/date'
+import { FOLDER_COVER, moduleForFolder, moduleForNote } from '../modules'
 
 const THEME = {
   sakura: '#f2a7c3',
@@ -59,15 +61,67 @@ function AsideCard({ title, children }) {
   )
 }
 
-export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, keysActive = true }) {
-  const { assets, notify } = useVault()
+function noteStyle(data) {
+  const cssclasses = data
+    ? Array.isArray(data.fm?.cssclasses)
+      ? data.fm.cssclasses
+      : data.fm?.cssclass
+        ? String(data.fm.cssclass).split(/\s+/)
+        : []
+    : []
+  return {
+    cornell: cssclasses.includes('cornell-note'),
+    theme: cssclasses.map((name) => THEME[name]).find(Boolean),
+  }
+}
+
+function noteModule(rel, covers) {
+  const base = moduleForNote(rel)
+  const folder = rel.includes('/') ? rel.split('/')[0] : ''
+  if (!folder) return base
+  const known = moduleForFolder(folder)
+  const cover = [known?.cover, FOLDER_COVER[folder], folder].find((key) => key && covers[key])
+  return cover && cover !== base.cover ? { ...base, cover } : base
+}
+
+export default function Note({
+  rel,
+  module,
+  secondaryRel,
+  onNavigate,
+  onOpenNote,
+  onOpenSecondary,
+  onReplaceSecondary,
+  onCloseSplit,
+  shortcuts,
+  keysActive = true,
+}) {
+  const { assets, covers, notify } = useVault()
   const { data, loading, error } = useVaultData(() => vault.note(rel), [rel])
+  const {
+    data: secondaryData,
+    loading: secondaryLoading,
+    error: secondaryError,
+  } = useVaultData(
+    () => (secondaryRel ? vault.note(secondaryRel) : Promise.resolve(null)),
+    [secondaryRel],
+  )
   const [copied, setCopied] = useState(false)
   const [termOpen, setTermOpen] = useState(false)
   const [body, setBody] = useState('')
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState(null)
+  const [secondaryBody, setSecondaryBody] = useState('')
+  const [secondaryRendering, setSecondaryRendering] = useState(false)
+  const [secondaryRenderError, setSecondaryRenderError] = useState(null)
+  const [activePane, setActivePane] = useState('left')
+  const hasSplit = Boolean(secondaryRel)
+  const pageRef = useRef(null)
+  const contentRef = useRef(null)
+  const leftScrollRef = useRef(null)
+  const readingPositionRef = useRef({ single: 0, split: 0, wasSplit: false })
   const articleRef = useRef(null)
+  const secondaryArticleRef = useRef(null)
   const termOpenRef = useRef(false)
   termOpenRef.current = termOpen
 
@@ -89,7 +143,7 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
   // Atajo configurable para abrir o cerrar la terminal de la nota. Se permite
   // incluso con el foco dentro del panel: es un interruptor de la interfaz.
   useEffect(() => {
-    if (!keysActive || !combo) return undefined
+    if (!keysActive || !combo || secondaryRel) return undefined
     const onKey = (event) => {
       const inTerminal = !!event.target?.closest?.('.aether-term')
       if (!inTerminal) {
@@ -117,17 +171,16 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [combo, keysActive, termOpen])
+  }, [combo, keysActive, secondaryRel, termOpen])
 
-  const cssclasses = data
-    ? Array.isArray(data.fm?.cssclasses)
-      ? data.fm.cssclasses
-      : data.fm?.cssclass
-        ? String(data.fm.cssclass).split(/\s+/)
-        : []
-    : []
-  const cornell = cssclasses.includes('cornell-note')
-  const theme = cssclasses.map((c) => THEME[c]).find(Boolean)
+  useEffect(() => {
+    if (!secondaryRel || !termOpenRef.current) return
+    setTermOpen(false)
+    stopSession('note')
+  }, [secondaryRel])
+
+  const { cornell, theme } = noteStyle(data)
+  const { cornell: secondaryCornell, theme: secondaryTheme } = noteStyle(secondaryData)
 
   useEffect(() => {
     if (!data) {
@@ -156,10 +209,60 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     return () => controller.abort()
   }, [data, assets, cornell])
 
+  useEffect(() => {
+    if (!secondaryData) {
+      setSecondaryBody('')
+      setSecondaryRendering(false)
+      setSecondaryRenderError(null)
+      return undefined
+    }
+    const controller = new AbortController()
+    setSecondaryBody('')
+    setSecondaryRendering(true)
+    setSecondaryRenderError(null)
+    renderMarkdown(stripLeadingTitle(secondaryData.body, secondaryData.title), assets, {
+      cornell: secondaryCornell,
+      signal: controller.signal,
+    })
+      .then((html) => {
+        if (!controller.signal.aborted) setSecondaryBody(html)
+      })
+      .catch((reason) => {
+        if (reason?.name !== 'AbortError' && !controller.signal.aborted) {
+          setSecondaryRenderError(reason)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSecondaryRendering(false)
+      })
+    return () => controller.abort()
+  }, [secondaryData, assets, secondaryCornell])
+
   // KaTeX ya viene en el HTML; TikZ y PlantUML necesitan montarse después.
   useEffect(() => {
     if (body) hydrateNote(articleRef.current)
   }, [body])
+
+  useEffect(() => {
+    if (secondaryBody) hydrateNote(secondaryArticleRef.current)
+  }, [secondaryBody])
+
+  // El artículo izquierdo permanece montado al cambiar de modo. Solo cambia
+  // cuál contenedor desplaza la lectura, así que se transfiere la posición.
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    const content = contentRef.current
+    const left = leftScrollRef.current
+    if (!page || !content || !left) return
+    const position = readingPositionRef.current
+    if (hasSplit) {
+      position.split = Math.max(0, position.single - content.offsetTop)
+      left.scrollTop = position.split
+    } else if (position.wasSplit) {
+      page.scrollTop = position.split > 0 ? content.offsetTop + position.split : position.single
+    }
+    position.wasSplit = hasSplit
+  }, [hasSplit])
 
   if (loading && !data) {
     return (
@@ -185,8 +288,8 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     )
   }
 
-  const openInObsidian = async () => {
-    const res = await vault.open(data.rel)
+  const openInObsidian = async (target = data.rel) => {
+    const res = await vault.open(target)
     if (!res?.ok) notify('No se pudo abrir Obsidian', 'error')
   }
 
@@ -200,7 +303,7 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     }
   }
 
-  const handleContentClick = async (event) => {
+  const handleContentClick = async (event, note = data, openNote = onOpenNote) => {
     const copyButton = event.target.closest?.('[data-copy-code]')
     if (copyButton) {
       event.preventDefault()
@@ -235,12 +338,14 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     const heading = link.getAttribute('data-heading')
     const key = target.toLowerCase().replace(/\.md$/, '')
     const found = assets?.notes?.[key] || assets?.notes?.[key.replace(/\s+/g, ' ')]
-    const sameNote = key === data.name.toLowerCase() || key === data.title.toLowerCase()
+    const sameNote = key === note.name.toLowerCase() || key === note.title.toLowerCase()
     if (sameNote && heading) {
-      document.getElementById(`s-${slugify(heading)}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      event.currentTarget
+        .querySelector(`#s-${slugify(heading)}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
-    if (found) onOpenNote(found)
+    if (found) openNote(found)
     else notify(`No se encontró «${target}» en el vault`, 'error')
   }
 
@@ -248,57 +353,163 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
     (t) => typeof t === 'string'
   )
 
-  return (
-    <Page>
-      <Banner
-        module={module}
-        height="h-[124px]"
-        eyebrow={data.dir === '.' ? 'Raíz del vault' : data.dir}
-        title={data.title}
-        titleSize="text-[29px]"
-        subtitle={`${data.words.toLocaleString('es-MX')} palabras · ${relativeTime(data.mtimeMs)} · ${data.rel}`}
-        actions={
-          <div className="flex items-center gap-2">
-            {data.rel === 'Tareas.md' && (
-              <button
-                onClick={() => onNavigate('tareas')}
-                className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-[11.5px] font-semibold text-white/85 backdrop-blur transition-colors hover:bg-black/40"
-              >
-                <ListChecks size={13} />
-                Tablero
-              </button>
-            )}
-            <button
-              onClick={openInObsidian}
-              className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[11.5px] font-bold text-ink shadow-lg shadow-black/25 transition-all hover:brightness-105"
-            >
-              <ExternalLink size={13} />
-              Obsidian
-            </button>
-          </div>
-        }
-      >
-        {theme && <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: theme }} />}
-      </Banner>
+  const rightModule = secondaryData ? noteModule(secondaryData.rel, covers) : null
 
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4">
-        {rendering && !body ? (
-          <div className="note-panel min-w-0 rounded-2xl px-8 py-7">
-            <Loading label="Procesando Markdown…" />
-          </div>
-        ) : (
-          <article
-            ref={articleRef}
-            onClick={handleContentClick}
-            className={`md-body note-panel min-w-0 rounded-2xl px-8 py-7${cornell ? ' cornell-note' : ''}`}
-            style={cornell && theme ? { '--cornell-accent': theme } : undefined}
-            dangerouslySetInnerHTML={{ __html: body }}
+  return (
+    <main
+      ref={pageRef}
+      onScroll={(event) => {
+        if (!hasSplit) readingPositionRef.current.single = event.currentTarget.scrollTop
+      }}
+      className={`relative z-10 min-h-0 flex-1 px-[5.5%] pb-[112px] pt-1 ${
+        hasSplit ? 'overflow-hidden' : 'overflow-y-auto'
+      }`}
+    >
+      <div className={`flex flex-col${hasSplit ? ' h-full min-h-0' : ''}`}>
+        {hasSplit && secondaryData ? (
+          <SplitBanner
+            left={data}
+            right={secondaryData}
+            leftModule={module}
+            rightModule={rightModule}
+            active={activePane}
+            onActivate={setActivePane}
+            onOpenObsidian={openInObsidian}
+            onReplace={onReplaceSecondary}
+            onClose={onCloseSplit}
           />
+        ) : (
+          <Banner
+            module={module}
+            height="h-[124px]"
+            eyebrow={data.dir === '.' ? 'Raíz del vault' : data.dir}
+            title={data.title}
+            titleSize="text-[29px]"
+            subtitle={`${data.words.toLocaleString('es-MX')} palabras · ${relativeTime(data.mtimeMs)} · ${data.rel}`}
+            actions={
+              <div className="flex items-center gap-2">
+                {data.rel === 'Tareas.md' && (
+                  <button
+                    onClick={() => onNavigate('tareas')}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/25 px-3 py-2 text-[11.5px] font-semibold text-white/85 backdrop-blur transition-colors hover:bg-black/40"
+                  >
+                    <ListChecks size={13} />
+                    Tablero
+                  </button>
+                )}
+                <button
+                  onClick={() => openInObsidian()}
+                  className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[11.5px] font-bold text-ink shadow-lg shadow-black/25 transition-all hover:brightness-105"
+                >
+                  <ExternalLink size={13} />
+                  Obsidian
+                </button>
+              </div>
+            }
+          >
+            {theme && (
+              <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: theme }} />
+            )}
+          </Banner>
         )}
 
-        <aside className="sticky top-0 flex flex-col gap-3">
-          <AsideCard title="Detalles">
-            <dl className="space-y-2 text-[11px]">
+        <div
+          ref={contentRef}
+          className={
+            hasSplit
+              ? 'split-note-grid mt-4 min-h-0 flex-1'
+              : 'mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4'
+          }
+        >
+          <section
+            className={
+              hasSplit ? `split-note-pane${activePane === 'left' ? ' is-active' : ''}` : 'min-w-0'
+            }
+            aria-label={hasSplit ? `Nota izquierda: ${data.title}` : undefined}
+            onMouseDown={hasSplit ? () => setActivePane('left') : undefined}
+          >
+            <div
+              ref={leftScrollRef}
+              onScroll={(event) => {
+                if (hasSplit) readingPositionRef.current.split = event.currentTarget.scrollTop
+              }}
+              className={hasSplit ? 'split-note-scroll' : ''}
+            >
+              {rendering && !body ? (
+                <div
+                  className={`note-panel min-w-0 rounded-2xl px-8 py-7${
+                    hasSplit ? ' min-h-full' : ''
+                  }`}
+                >
+                  <Loading label="Procesando Markdown…" />
+                </div>
+              ) : (
+                <article
+                  ref={articleRef}
+                  onClick={(event) => handleContentClick(event, data, onOpenNote)}
+                  className={`md-body note-panel min-w-0 rounded-2xl ${
+                    hasSplit ? 'min-h-full px-6 py-6' : 'px-8 py-7'
+                  }${cornell ? ' cornell-note' : ''}`}
+                  style={cornell && theme ? { '--cornell-accent': theme } : undefined}
+                  dangerouslySetInnerHTML={{ __html: body }}
+                />
+              )}
+            </div>
+          </section>
+
+          {hasSplit && <div className="split-note-divider" aria-hidden="true" />}
+
+          {hasSplit && (
+            <section
+              className={`split-note-pane${activePane === 'right' ? ' is-active' : ''}`}
+              aria-label={`Nota derecha: ${secondaryData?.title || secondaryRel}`}
+              onMouseDown={() => setActivePane('right')}
+            >
+              <div className="split-note-scroll">
+                {secondaryLoading && !secondaryData ? (
+                  <div className="note-panel min-h-full rounded-2xl px-6 py-7">
+                    <Loading label="Abriendo la segunda nota…" />
+                  </div>
+                ) : secondaryError || secondaryRenderError || !secondaryData ? (
+                  <div className="note-panel min-h-full rounded-2xl px-6 py-7 text-center">
+                    <Empty icon={FileText}>
+                      No se pudo abrir la segunda nota:{' '}
+                      {secondaryError?.message || secondaryRenderError?.message || secondaryRel}
+                    </Empty>
+                    <button
+                      onClick={onCloseSplit}
+                      className="mt-4 rounded-lg border border-white/12 bg-white/[0.05] px-3 py-2 text-[11px] text-white/70 hover:bg-white/10"
+                    >
+                      Volver a una sola nota
+                    </button>
+                  </div>
+                ) : secondaryRendering && !secondaryBody ? (
+                  <div className="note-panel min-h-full rounded-2xl px-6 py-7">
+                    <Loading label="Procesando Markdown…" />
+                  </div>
+                ) : (
+                  <article
+                    ref={secondaryArticleRef}
+                    onClick={(event) => handleContentClick(event, secondaryData, onOpenSecondary)}
+                    className={`md-body note-panel min-h-full min-w-0 rounded-2xl px-6 py-6${
+                      secondaryCornell ? ' cornell-note' : ''
+                    }`}
+                    style={
+                      secondaryCornell && secondaryTheme
+                        ? { '--cornell-accent': secondaryTheme }
+                        : undefined
+                    }
+                    dangerouslySetInnerHTML={{ __html: secondaryBody }}
+                  />
+                )}
+              </div>
+            </section>
+          )}
+
+          {!hasSplit && (
+            <aside className="sticky top-0 flex flex-col gap-3">
+              <AsideCard title="Detalles">
+                <dl className="space-y-2 text-[11px]">
               <div className="flex items-start gap-2">
                 <FolderOpen size={12} className="mt-[1px] shrink-0 text-white/35" />
                 <div className="min-w-0">
@@ -404,10 +615,12 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
               <span className="font-mono text-white/55">{data.dir === '.' ? 'raíz del vault' : data.dir}</span>
             </p>
           </AsideCard>
-        </aside>
+            </aside>
+          )}
       </div>
 
-      {termOpen &&
+      {!hasSplit &&
+        termOpen &&
         createPortal(
           <div
             className="fixed right-6 bottom-[96px] z-50 flex h-[min(420px,58vh)] w-[min(720px,calc(100vw-3rem))] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b0d11]/95 shadow-2xl shadow-black/70 backdrop-blur-xl"
@@ -436,6 +649,7 @@ export default function Note({ rel, module, onNavigate, onOpenNote, shortcuts, k
           </div>,
           document.body,
         )}
-    </Page>
+      </div>
+    </main>
   )
 }

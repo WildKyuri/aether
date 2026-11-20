@@ -45,6 +45,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'home',
   },
   {
+    id: 'splitView',
+    label: 'Elegir o reemplazar la segunda nota',
+    where: 'Dentro de una nota',
+    def: 'Ctrl+T',
+    scope: 'note',
+  },
+  {
     id: 'noteTerminal',
     label: 'Abrir o cerrar la terminal de la nota',
     where: 'Dentro de una nota',
