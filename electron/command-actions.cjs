@@ -2,8 +2,8 @@
  * Acciones de la paleta que necesitan procesos del sistema.
  *
  * Las funciones de ~/.config/fish/functions no se modifican. `oexport` se
- * invoca por fish; crear y mover a `.trash` reproducen las validaciones de
- * `onew`/`odel` con UI nativa y llaman directamente a Obsidian CLI.
+ * invoca por fish; crear reproduce las validaciones de `onew` y escribe el
+ * Markdown sin abrir Obsidian; mover a `.trash` usa Obsidian CLI.
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -169,7 +169,7 @@ async function ensureObsidian(rel) {
   const executable = which('obsidian')
   if (!executable) throw new Error('No se encontró el comando `obsidian`.')
 
-  const child = spawn(executable, [vaultArg(), 'open', `path=${rel}`], {
+  const child = spawn(executable, ['open', vaultArg(), `path=${rel}`], {
     detached: true,
     stdio: 'ignore',
   })
@@ -328,7 +328,8 @@ async function listDeletable(query = '') {
 async function runObsidian(args, timeout = 30_000) {
   const executable = which('obsidian')
   if (!executable) throw new Error('No se encontró el comando `obsidian`.')
-  return run(executable, [vaultArg(), ...args], {
+  const [command, ...options] = args
+  return run(executable, [command, vaultArg(), ...options], {
     env: { OBSIDIAN_VAULT: vault.ROOT },
     timeout,
   })
@@ -350,12 +351,16 @@ async function createNote(folder, inputName) {
   try {
     if (fs.existsSync(target.absolute)) {
       const existing = requireExistingFile(rel)
-      await runObsidian(['open', `path=${existing.normalized}`])
       return { ok: true, rel: existing.normalized, existing: true }
     }
-    await runObsidian(['create', `path=${target.normalized}`, 'open'])
-    if (!fs.existsSync(target.absolute)) {
-      throw new Error('Obsidian terminó sin crear la nota.')
+    try {
+      fs.writeFileSync(target.absolute, '', { encoding: 'utf8', flag: 'wx' })
+    } catch (error) {
+      if (error?.code === 'EEXIST') {
+        const existing = requireExistingFile(rel)
+        return { ok: true, rel: existing.normalized, existing: true }
+      }
+      throw error
     }
     await vault.update(target.normalized)
     return { ok: true, rel: target.normalized, existing: false }

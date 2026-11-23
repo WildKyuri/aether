@@ -25,7 +25,7 @@ const ACTIONS = [
   {
     id: 'create-note',
     label: 'Crear una nota nueva',
-    detail: 'Elige la carpeta, escribe el nombre y ábrela en Obsidian',
+    detail: 'Elige la carpeta, escribe el nombre y ábrela en Aether',
     icon: FilePlus2,
     mode: 'folders',
     operation: 'create',
@@ -373,6 +373,7 @@ export default function CommandPalette({
     setMessage({ type: 'busy', text: `Creando ${name}…` })
     try {
       const result = await window.aether.commands.createNote(selectedFolder.rel, name)
+      onOpenNote(result.rel)
       setMode('commands')
       setOperation(null)
       setSelectedFolder(null)
@@ -381,15 +382,15 @@ export default function CommandPalette({
       setMessage({
         type: 'ok',
         text: result.existing
-          ? `La nota ya existía; se abrió en Obsidian: ${result.rel}`
-          : `Nota creada y abierta en Obsidian: ${result.rel}`,
+          ? `La nota ya existía; se abrió en Aether: ${result.rel}`
+          : `Nota creada y abierta en Aether: ${result.rel}`,
       })
     } catch (error) {
       setMessage({ type: 'error', text: error?.message || 'No se pudo crear la nota.' })
     } finally {
       setBusy(false)
     }
-  }, [busy, query, selectedFolder])
+  }, [busy, onOpenNote, query, selectedFolder])
 
   const trashFile = useCallback(async () => {
     if (!pendingDelete || busy) return
@@ -596,7 +597,7 @@ export default function CommandPalette({
                 disabled={busy || !query.trim()}
                 className="rounded-lg border border-accent/30 bg-accent/15 px-4 py-2 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-35"
               >
-                Crear y abrir en Obsidian
+                Crear y abrir en Aether
               </button>
             </div>
           ) : mode === 'confirm-delete' ? (
