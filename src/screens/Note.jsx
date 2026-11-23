@@ -368,9 +368,15 @@ export default function Note({
   useEffect(() => {
     if (!data) return undefined
     return registerReadingPosition(() => {
-      const container = hasSplit ? leftScrollRef.current : pageRef.current
-      const article = articleRef.current
-      if (!container || !article) return null
+      const useRight = hasSplit && activePane === 'right' && secondaryData
+      const container = useRight
+        ? rightScrollRef.current
+        : hasSplit
+          ? leftScrollRef.current
+          : pageRef.current
+      const article = useRight ? secondaryArticleRef.current : articleRef.current
+      const note = useRight ? secondaryData : data
+      if (!container || !article || !note) return null
       const scroll = Math.max(0, container.scrollTop)
       const containerTop = container.getBoundingClientRect().top
       let heading = ''
@@ -379,9 +385,9 @@ export default function Note({
         if (top > scroll + 36) break
         heading = node.textContent?.trim() || heading
       }
-      return { rel: data.rel, title: data.title, heading, scroll }
+      return { rel: note.rel, title: note.title, heading, scroll }
     })
-  }, [data, hasSplit])
+  }, [activePane, data, hasSplit, secondaryData])
 
   // Salta a la posición guardada cuando llega un marcador. Se repite con dos
   // retardos cortos por si TikZ o PlantUML cambian la altura al hidratar; si
