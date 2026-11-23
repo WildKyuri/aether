@@ -325,6 +325,27 @@ body {
   );
 }
 
+/* Focus: una sola columna con el panel activo; el resto sigue montado pero
+   oculto para conservar su scroll cuando se sale del modo. */
+.split-note-grid.is-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.split-note-grid.is-focus .split-note-divider,
+.split-note-grid.is-focus .split-note-pane:not(.is-active) {
+  display: none;
+}
+
+.split-note-grid.is-focus .split-note-pane.is-active {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.focus-reading .note-panel {
+  max-width: 900px;
+  margin-inline: auto;
+}
+
 @media (max-width: 1000px) {
   .split-banner-copy h1 {
     font-size: 18px;

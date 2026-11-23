@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  Bookmark,
+  BookmarkPlus,
+  BookmarkX,
   Check,
   Command,
   Copy,
@@ -36,6 +39,33 @@ const ACTIONS = [
     mode: 'delete',
     operation: 'delete',
     keywords: 'eliminar borrar nota archivo odel trash papelera',
+  },
+  {
+    id: 'bookmark-add',
+    label: 'Añadir un marcador en la posición actual',
+    detail: 'Guarda la nota, el encabezado y el desplazamiento de lectura',
+    icon: BookmarkPlus,
+    current: true,
+    operation: 'bookmark-add',
+    keywords: 'marcador bookmark guardar posicion lectura',
+  },
+  {
+    id: 'bookmark-open',
+    label: 'Abrir un marcador',
+    detail: 'Salta a la nota y a la posición guardada',
+    icon: Bookmark,
+    mode: 'bookmarks',
+    operation: 'bookmark-open',
+    keywords: 'marcador bookmark abrir ir saltar',
+  },
+  {
+    id: 'bookmark-delete',
+    label: 'Eliminar un marcador',
+    detail: 'Elige el marcador que se quitará de la lista',
+    icon: BookmarkX,
+    mode: 'bookmarks',
+    operation: 'bookmark-delete',
+    keywords: 'marcador bookmark eliminar borrar quitar',
   },
   {
     id: 'copy-current',
@@ -122,7 +152,16 @@ const ACTIONS = [
 
 const noteName = (rel = '') => rel.split('/').pop()?.replace(/\.md$/i, '') || rel
 
-export default function CommandPalette({ open, onClose, currentNote, onOpenNote }) {
+export default function CommandPalette({
+  open,
+  onClose,
+  currentNote,
+  onOpenNote,
+  bookmarks = [],
+  onAddBookmark,
+  onOpenBookmark,
+  onDeleteBookmark,
+}) {
   const [mode, setMode] = useState('commands')
   const [operation, setOperation] = useState(null)
   const [query, setQuery] = useState('')
@@ -163,6 +202,16 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
       `${action.label} ${action.detail} ${action.keywords}`.toLocaleLowerCase('es').includes(q),
     )
   }, [query])
+
+  const filteredBookmarks = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase('es')
+    if (!q) return bookmarks
+    return bookmarks.filter((bookmark) =>
+      `${bookmark.title || ''} ${bookmark.heading || ''} ${bookmark.rel}`
+        .toLocaleLowerCase('es')
+        .includes(q),
+    )
+  }, [bookmarks, query])
 
   useEffect(() => {
     if (!open || mode !== 'notes') return
@@ -227,7 +276,9 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
           ? folders
           : mode === 'delete'
             ? files
-            : []
+            : mode === 'bookmarks'
+              ? filteredBookmarks
+              : []
 
   const runOnNote = useCallback(
     async (action, rel) => {
@@ -238,7 +289,16 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
       setBusy(true)
       setMessage(null)
       try {
-        if (action === 'copy') {
+        if (action === 'bookmark-add') {
+          const entry = onAddBookmark?.()
+          if (!entry) throw new Error('Abre una nota y desplázate antes de crear el marcador.')
+          setMessage({
+            type: 'ok',
+            text: `Marcador guardado: ${entry.title || noteName(entry.rel)}${
+              entry.heading ? ` · ${entry.heading}` : ''
+            }`,
+          })
+        } else if (action === 'copy') {
           const data = await vault.note(rel)
           await navigator.clipboard.writeText(data.raw)
           setMessage({ type: 'ok', text: `Copiada: ${data.title || noteName(rel)}` })
@@ -269,7 +329,7 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
         setBusy(false)
       }
     },
-    [onClose, onOpenNote],
+    [onAddBookmark, onClose, onOpenNote],
   )
 
   const chooseCommand = useCallback(
@@ -386,9 +446,21 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
         setMode('confirm-delete')
         setQuery('')
         setMessage(null)
+      } else if (mode === 'bookmarks' && item) {
+        if (operation === 'bookmark-delete') {
+          onDeleteBookmark?.(item.id)
+          setCursor(0)
+          setMessage({
+            type: 'ok',
+            text: `Marcador eliminado: ${item.title || noteName(item.rel)}`,
+          })
+        } else {
+          onOpenBookmark?.(item)
+          onClose()
+        }
       }
     },
-    [chooseCommand, mode, operation, runOnNote],
+    [chooseCommand, mode, onClose, onDeleteBookmark, onOpenBookmark, operation, runOnNote],
   )
 
   useEffect(() => {
@@ -412,7 +484,7 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
         choose(list[cursor])
       } else if (
         event.key === 'Backspace' &&
-        ['notes', 'folders', 'delete', 'create'].includes(mode) &&
+        ['notes', 'folders', 'delete', 'create', 'bookmarks'].includes(mode) &&
         !query
       ) {
         event.preventDefault()
@@ -426,19 +498,23 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
   if (!open) return null
 
   const pickerTitle =
-    mode === 'folders'
-      ? 'Elige la carpeta de la nota nueva'
-      : mode === 'create'
-        ? `Crear en ${selectedFolder?.rel === '.' ? 'la raíz del vault' : selectedFolder?.rel}`
-        : mode === 'delete'
-          ? 'Elige el archivo que se moverá a .trash'
-          : mode === 'confirm-delete'
-            ? 'Confirmar movimiento a .trash'
-            : operation === 'copy'
-      ? 'Elegir nota para copiar'
-      : operation === 'open-aether'
-        ? 'Elegir nota para abrir'
-        : 'Elegir nota para exportar'
+    mode === 'bookmarks'
+      ? operation === 'bookmark-delete'
+        ? 'Elige el marcador que se eliminará'
+        : 'Elige un marcador'
+      : mode === 'folders'
+        ? 'Elige la carpeta de la nota nueva'
+        : mode === 'create'
+          ? `Crear en ${selectedFolder?.rel === '.' ? 'la raíz del vault' : selectedFolder?.rel}`
+          : mode === 'delete'
+            ? 'Elige el archivo que se moverá a .trash'
+            : mode === 'confirm-delete'
+              ? 'Confirmar movimiento a .trash'
+              : operation === 'copy'
+                ? 'Elegir nota para copiar'
+                : operation === 'open-aether'
+                  ? 'Elegir nota para abrir'
+                  : 'Elegir nota para exportar'
 
   return (
     <div
@@ -475,15 +551,17 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
             placeholder={
               mode === 'commands'
                 ? 'Escribe un comando…'
-                : mode === 'folders'
-                  ? 'Busca una carpeta por nombre o ruta…'
-                  : mode === 'create'
-                    ? 'Nombre de la nota…'
-                    : mode === 'delete'
-                      ? 'Busca un archivo por nombre o ruta…'
-                      : mode === 'confirm-delete'
-                        ? pendingDelete?.rel || ''
-                        : 'Busca una nota por nombre o ruta…'
+                : mode === 'bookmarks'
+                  ? 'Busca un marcador por nota, encabezado o ruta…'
+                  : mode === 'folders'
+                    ? 'Busca una carpeta por nombre o ruta…'
+                    : mode === 'create'
+                      ? 'Nombre de la nota…'
+                      : mode === 'delete'
+                        ? 'Busca un archivo por nombre o ruta…'
+                        : mode === 'confirm-delete'
+                          ? pendingDelete?.rel || ''
+                          : 'Busca una nota por nombre o ruta…'
             }
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30 disabled:opacity-45"
             style={{ userSelect: 'text' }}
@@ -556,15 +634,19 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
             const Icon =
               mode === 'commands'
                 ? item.icon
-                : mode === 'folders'
-                  ? Folder
-                  : mode === 'delete'
+                : mode === 'bookmarks'
+                  ? operation === 'bookmark-delete'
                     ? Trash2
-                    : FileText
+                    : Bookmark
+                  : mode === 'folders'
+                    ? Folder
+                    : mode === 'delete'
+                      ? Trash2
+                      : FileText
             const disabled = mode === 'commands' && item.current && !currentNote
             return (
               <button
-                key={mode === 'commands' ? item.id : item.rel}
+                key={mode === 'commands' || mode === 'bookmarks' ? item.id : item.rel}
                 disabled={busy || disabled}
                 onMouseEnter={() => setCursor(index)}
                 onClick={() => choose(item)}
@@ -579,22 +661,26 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
                   <p className="truncate text-[12.5px] font-semibold text-white/90">
                      {mode === 'commands'
                        ? item.label
-                       : mode === 'folders' && item.rel === '.'
-                         ? 'Raíz del vault'
-                         : item.name}
+                       : mode === 'bookmarks'
+                         ? item.title || noteName(item.rel)
+                         : mode === 'folders' && item.rel === '.'
+                           ? 'Raíz del vault'
+                           : item.name}
                   </p>
                   <p className="mt-0.5 truncate text-[10px] text-white/35">
                     {mode === 'commands'
                       ? disabled
                         ? 'Necesita una nota abierta'
                         : item.detail
-                      : mode === 'folders'
-                        ? item.rel === '.'
-                          ? 'Crear directamente en la raíz'
-                          : item.rel
-                        : item.dir === '.'
-                        ? 'raíz del vault'
-                        : item.dir}
+                      : mode === 'bookmarks'
+                        ? [item.heading, item.rel].filter(Boolean).join(' · ')
+                        : mode === 'folders'
+                          ? item.rel === '.'
+                            ? 'Crear directamente en la raíz'
+                            : item.rel
+                          : item.dir === '.'
+                            ? 'raíz del vault'
+                            : item.dir}
                   </p>
                 </div>
                 {index === cursor && !disabled && (
@@ -608,7 +694,9 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
             <div className="grid min-h-[180px] place-items-center text-center text-[12px] text-white/35">
               <div>
                 <Search size={18} className="mx-auto mb-2 text-white/25" />
-                Nada coincide con «{query}».
+                {mode === 'bookmarks' && !query
+                  ? 'Todavía no hay marcadores. Usa «Añadir un marcador en la posición actual».'
+                  : `Nada coincide con «${query}».`}
               </div>
             </div>
           )}
@@ -635,15 +723,17 @@ export default function CommandPalette({ open, onClose, currentNote, onOpenNote 
               <span>
                 {mode === 'commands'
                   ? `${commands.length} comandos`
-                  : mode === 'folders'
-                    ? `${folders.length} carpetas`
-                    : mode === 'delete'
-                      ? `${files.length} archivos`
-                      : mode === 'create'
-                        ? 'La extensión .md es opcional'
-                        : mode === 'confirm-delete'
-                          ? 'Confirmación obligatoria'
-                          : `${notes.length} notas`}
+                  : mode === 'bookmarks'
+                    ? `${filteredBookmarks.length} marcadores`
+                    : mode === 'folders'
+                      ? `${folders.length} carpetas`
+                      : mode === 'delete'
+                        ? `${files.length} archivos`
+                        : mode === 'create'
+                          ? 'La extensión .md es opcional'
+                          : mode === 'confirm-delete'
+                            ? 'Confirmación obligatoria'
+                            : `${notes.length} notas`}
               </span>
             )}
           </div>

@@ -71,6 +71,40 @@ function writeAppearancePrefs(input) {
   return next
 }
 
+// Marcadores de lectura: nota, encabezado visible y desplazamiento en píxeles.
+// Se guardan en `bookmarks` de aether.json, aparte de atajos y apariencia.
+function sanitizeBookmarks(input) {
+  if (!Array.isArray(input)) return []
+  const clean = []
+  for (const item of input.slice(0, 500)) {
+    if (!item || typeof item !== 'object') continue
+    const rel = typeof item.rel === 'string' ? item.rel.trim() : ''
+    if (!rel || rel.length > 400 || rel.includes('\0')) continue
+    const scroll = Number(item.scroll)
+    const createdAt = Number(item.createdAt)
+    clean.push({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim().slice(0, 64)
+          : `${Date.now()}-${clean.length}`,
+      rel,
+      title: typeof item.title === 'string' ? item.title.slice(0, 200) : '',
+      heading: typeof item.heading === 'string' ? item.heading.slice(0, 200) : '',
+      scroll: Number.isFinite(scroll) && scroll > 0 ? Math.round(scroll) : 0,
+      createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
+    })
+  }
+  return clean
+}
+
+function bookmarkPrefs() {
+  return sanitizeBookmarks(readConfigFile().bookmarks)
+}
+
+function writeBookmarkPrefs(input) {
+  return writeConfig({ bookmarks: sanitizeBookmarks(input) }).bookmarks
+}
+
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.
 // Chromium crea una implementación Vulkan para la interoperabilidad de WebGPU
 // aunque el compositor use GL; en Wayland eso imprime un ERROR inofensivo en
@@ -447,6 +481,7 @@ function registerIpc() {
       shortcuts: readConfigFile().shortcuts || {},
       terminal: terminalPrefs(),
       appearance: appearancePrefs(),
+      bookmarks: bookmarkPrefs(),
       profiles: config.profiles,
       terminalActive: {
         profile: config.profile,
@@ -466,6 +501,10 @@ function registerIpc() {
   ipcMain.handle('settings:set-appearance', (_e, prefs) => ({
     ok: true,
     appearance: writeAppearancePrefs(prefs),
+  }))
+  ipcMain.handle('settings:set-bookmarks', (_e, bookmarks) => ({
+    ok: true,
+    bookmarks: writeBookmarkPrefs(bookmarks),
   }))
   ipcMain.handle('vault:choose', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {

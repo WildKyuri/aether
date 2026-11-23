@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Command, ListChecks, RotateCw, Search, Settings } from "lucide-react";
+import {
+  Command,
+  ListChecks,
+  Maximize2,
+  Minimize2,
+  RotateCw,
+  Search,
+  Settings,
+} from "lucide-react";
 import { useNow } from "../lib/useNow";
 import { fmtTime, headerDate } from "../lib/date";
 
@@ -10,6 +18,10 @@ export default function Header({
   onCommands,
   onSettings,
   onRefresh,
+  showFocus = false,
+  focus = false,
+  focusCombo = "Ctrl + Shift + F",
+  onToggleFocus,
 }) {
   const now = useNow(1000);
   const [spinning, setSpinning] = useState(false);
@@ -80,6 +92,17 @@ export default function Header({
         >
           <Command size={14} />
         </button>
+
+        {showFocus && (
+          <button
+            onClick={onToggleFocus}
+            aria-label={focus ? "Salir del modo Focus" : "Entrar al modo Focus"}
+            title={`${focus ? "Salir del" : "Entrar al"} modo Focus (${focusCombo})`}
+            className="glass grid h-8 w-8 place-items-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            {focus ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+          </button>
+        )}
 
         <div className="mx-1 text-right leading-tight">
           <div className="num font-display text-[27px] font-extrabold leading-none tracking-[-0.03em]">

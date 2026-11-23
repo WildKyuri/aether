@@ -10,6 +10,7 @@ import {
   Link2,
   ListChecks,
   MapPin,
+  Minimize2,
   SquareTerminal,
   Tag,
   X,
@@ -25,6 +26,7 @@ import { useVault, useVaultData } from '../lib/vault'
 import { vault } from '../lib/api'
 import { renderMarkdown, slugify } from '../lib/markdown'
 import { hydrateNote } from '../lib/notePlugins'
+import { registerReadingPosition } from '../lib/bookmarks'
 import { longDate, relativeTime } from '../lib/date'
 import { FOLDER_COVER, moduleForFolder, moduleForNote } from '../modules'
 
@@ -94,6 +96,9 @@ export default function Note({
   onReplaceSecondary,
   onCloseSplit,
   shortcuts,
+  focus = false,
+  onExitFocus,
+  scrollRequest = null,
   keysActive = true,
 }) {
   const { assets, covers, notify } = useVault()
@@ -358,6 +363,50 @@ export default function Note({
     if (secondaryBody) hydrateNote(secondaryArticleRef.current)
   }, [secondaryBody])
 
+  // La paleta consulta esta función al crear un marcador: lee el contenedor
+  // visible y el último encabezado que quedó por encima del pliegue.
+  useEffect(() => {
+    if (!data) return undefined
+    return registerReadingPosition(() => {
+      const container = hasSplit ? leftScrollRef.current : pageRef.current
+      const article = articleRef.current
+      if (!container || !article) return null
+      const scroll = Math.max(0, container.scrollTop)
+      const containerTop = container.getBoundingClientRect().top
+      let heading = ''
+      for (const node of article.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
+        const top = node.getBoundingClientRect().top - containerTop + scroll
+        if (top > scroll + 36) break
+        heading = node.textContent?.trim() || heading
+      }
+      return { rel: data.rel, title: data.title, heading, scroll }
+    })
+  }, [data, hasSplit])
+
+  // Salta a la posición guardada cuando llega un marcador. Se repite con dos
+  // retardos cortos por si TikZ o PlantUML cambian la altura al hidratar; si
+  // el usuario ya se desplazó, el valor aplicado deja de coincidir y se corta.
+  useEffect(() => {
+    if (!scrollRequest || !data || data.rel !== scrollRequest.rel || !body) return undefined
+    const target = Math.max(0, scrollRequest.scroll || 0)
+    let applied = null
+    const apply = () => {
+      const container = hasSplit ? leftScrollRef.current : pageRef.current
+      if (!container) return
+      if (applied != null && Math.abs(container.scrollTop - applied) > 6) return
+      container.scrollTop = target
+      applied = container.scrollTop
+      if (hasSplit) readingPositionRef.current.split = applied
+      else readingPositionRef.current.single = applied
+    }
+    const raf = window.requestAnimationFrame(apply)
+    const timers = [window.setTimeout(apply, 350), window.setTimeout(apply, 1000)]
+    return () => {
+      window.cancelAnimationFrame(raf)
+      timers.forEach((id) => window.clearTimeout(id))
+    }
+  }, [scrollRequest, data, body, hasSplit])
+
   // El artículo izquierdo permanece montado al cambiar de modo. Solo cambia
   // cuál contenedor desplaza la lectura, así que se transfiere la posición.
   useLayoutEffect(() => {
@@ -472,12 +521,27 @@ export default function Note({
       onScroll={(event) => {
         if (!hasSplit) readingPositionRef.current.single = event.currentTarget.scrollTop
       }}
-      className={`relative z-10 min-h-0 flex-1 px-[5.5%] pb-[112px] pt-1 ${
-        hasSplit ? 'overflow-hidden' : 'overflow-y-auto'
-      }`}
+      className={`relative z-10 min-h-0 flex-1 ${
+        focus ? 'focus-reading px-[7%] pb-10 pt-2' : 'px-[5.5%] pb-[112px] pt-1'
+      } ${hasSplit ? 'overflow-hidden' : 'overflow-y-auto'}`}
     >
+      {focus && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center pt-3">
+          <button
+            onClick={onExitFocus}
+            className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/12 bg-[#0b0d11]/85 px-3.5 py-1.5 text-[10.5px] font-semibold text-white/70 shadow-lg shadow-black/40 backdrop-blur transition-colors hover:text-white"
+          >
+            <Minimize2 size={12} />
+            Salir de Focus
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[9px] text-white/55">
+              Esc
+            </kbd>
+          </button>
+        </div>
+      )}
       <div className={`flex flex-col${hasSplit ? ' h-full min-h-0' : ''}`}>
-        {hasSplit && secondaryData ? (
+        {!focus &&
+          (hasSplit && secondaryData ? (
           <SplitBanner
             left={data}
             right={secondaryData}
@@ -522,14 +586,16 @@ export default function Note({
               <span className="absolute inset-x-0 bottom-0 h-[3px]" style={{ background: theme }} />
             )}
           </Banner>
-        )}
+        ))}
 
         <div
           ref={contentRef}
           className={
             hasSplit
-              ? 'split-note-grid mt-4 min-h-0 flex-1'
-              : 'mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4'
+              ? `split-note-grid mt-4 min-h-0 flex-1${focus ? ' is-focus' : ''}`
+              : focus
+                ? 'mt-4 min-h-0 flex-1'
+                : 'mt-4 grid grid-cols-[minmax(0,1fr)_252px] items-start gap-4'
           }
         >
           <section
@@ -618,7 +684,7 @@ export default function Note({
             </section>
           )}
 
-          {!hasSplit && (
+          {!hasSplit && !focus && (
             <aside className="sticky top-0 flex flex-col gap-3">
               <AsideCard title="Detalles">
                 <dl className="space-y-2 text-[11px]">

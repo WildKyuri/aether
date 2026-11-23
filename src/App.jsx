@@ -18,8 +18,9 @@ import Ambient from './components/Ambient'
 import Header from './components/Header'
 import Dock from './components/Dock'
 import Setup from './components/Setup'
-import { DEFAULT_SHORTCUTS, matches, resolveShortcuts } from './lib/shortcuts'
+import { DEFAULT_SHORTCUTS, formatCombo, matches, resolveShortcuts } from './lib/shortcuts'
 import { DEFAULT_APPEARANCE, resolveAppearance } from './lib/appearance'
+import { readReadingPosition } from './lib/bookmarks'
 import { invalidateTerminalConfig } from './lib/terminal'
 import Page from './components/Page'
 import { Empty, Loading } from './components/Empty'
@@ -111,6 +112,52 @@ export default function App() {
   const [terminalProfiles, setTerminalProfiles] = useState([])
   const [terminalActive, setTerminalActive] = useState(null)
   const [appearance, setAppearance] = useState(DEFAULT_APPEARANCE)
+  const [bookmarks, setBookmarks] = useState([])
+  const [focusMode, setFocusMode] = useState(false)
+  const [scrollRequest, setScrollRequest] = useState(null)
+
+  const bookmarksRef = useRef([])
+  bookmarksRef.current = bookmarks
+
+  const persistBookmarks = useCallback((next) => {
+    const value = Array.isArray(next) ? next : []
+    setBookmarks(value)
+    window.aether?.settings?.setBookmarks?.(value)?.catch?.(() => {})
+  }, [])
+
+  // Toma la posición actual del lector. Si aún no hay nota montada devuelve
+  // null y la paleta muestra el aviso sin escribir nada.
+  const addBookmark = useCallback(() => {
+    const position = readReadingPosition()
+    if (!position?.rel) return null
+    const now = Date.now()
+    const id = globalThis.crypto?.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2, 8)}`
+    const entry = {
+      id,
+      rel: position.rel,
+      title: position.title || '',
+      heading: position.heading || '',
+      scroll: Math.max(0, Math.round(position.scroll || 0)),
+      createdAt: now,
+    }
+    const next = [
+      entry,
+      ...bookmarksRef.current.filter(
+        (item) => !(item.rel === entry.rel && Math.abs((item.scroll || 0) - entry.scroll) < 40),
+      ),
+    ].slice(0, 500)
+    persistBookmarks(next)
+    return entry
+  }, [persistBookmarks])
+
+  const removeBookmark = useCallback(
+    (id) => {
+      const next = bookmarksRef.current.filter((item) => item.id !== id)
+      persistBookmarks(next)
+      return next
+    },
+    [persistBookmarks],
+  )
 
   useEffect(() => {
     let alive = true
@@ -121,6 +168,7 @@ export default function App() {
         setShortcuts(resolveShortcuts(data?.shortcuts))
         if (data?.terminal) setTerminal(data.terminal)
         setAppearance(resolveAppearance(data?.appearance))
+        if (Array.isArray(data?.bookmarks)) setBookmarks(data.bookmarks)
         if (Array.isArray(data?.profiles)) setTerminalProfiles(data.profiles)
         if (data?.terminalActive) setTerminalActive(data.terminalActive)
       })
@@ -204,6 +252,15 @@ export default function App() {
     setRoute(next)
     return true
   }, [])
+
+  const openBookmark = useCallback(
+    (bookmark) => {
+      if (!bookmark?.rel) return
+      navigate(`nota/${bookmark.rel}`)
+      setScrollRequest({ ...bookmark, nonce: Date.now() })
+    },
+    [navigate],
+  )
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash())
@@ -291,6 +348,10 @@ export default function App() {
   const noteRel = noteMode ? (route.view === 'note' ? route.path : activeModule.note) : null
 
   useEffect(() => {
+    if (!noteMode) setFocusMode(false)
+  }, [noteMode])
+
+  useEffect(() => {
     if (!noteMode) {
       setSplitRel(null)
       setSplitPickerOpen(false)
@@ -325,6 +386,10 @@ export default function App() {
           setSplitPickerOpen(false)
           return
         }
+        if (focusMode) {
+          setFocusMode(false)
+          return
+        }
         if (searchOpen) {
           setSearchOpen(false)
           return
@@ -343,6 +408,11 @@ export default function App() {
       }
       if (settingsOpen) return
       if (splitPickerOpen) return
+      if (noteMode && matches(e, shortcuts.focusMode)) {
+        e.preventDefault()
+        setFocusMode((value) => !value)
+        return
+      }
       if (matches(e, shortcuts.commandPalette)) {
         e.preventDefault()
         setSearchOpen(false)
@@ -391,7 +461,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
@@ -486,6 +556,8 @@ export default function App() {
 
   if (ready && root && root.ok === false) return <Setup root={root} />
 
+  const focusActive = noteMode && focusMode
+
   const screen = (() => {
     if (route.view === 'pdf') return <Pdf rel={route.path} onNavigate={navigate} />
     if (route.view === 'image') {
@@ -521,6 +593,9 @@ export default function App() {
           onReplaceSecondary={() => setSplitPickerOpen(true)}
           onCloseSplit={() => setSplitRel(null)}
           shortcuts={shortcuts}
+          focus={focusActive}
+          onExitFocus={() => setFocusMode(false)}
+          scrollRequest={scrollRequest}
           keysActive={!searchOpen && !commandsOpen && !splitPickerOpen && !settingsOpen}
         />
       )
@@ -564,35 +639,43 @@ export default function App() {
   })()
 
   return (
-    <div className="relative h-full overflow-hidden">
-      <Ambient
-        module={activeModule}
-        covers={covers}
-        transparency={appearance.transparency}
-      />
+    <div className={`relative h-full overflow-hidden${focusActive ? ' aether-focus-mode' : ''}`}>
+      {!focusActive && (
+        <Ambient
+          module={activeModule}
+          covers={covers}
+          transparency={appearance.transparency}
+        />
+      )}
 
       <div className="relative z-10 flex h-full flex-col">
-        <Header
-          crumbs={crumbs}
-          onNavigate={navigate}
-          onSearch={() => {
-            setCommandsOpen(false)
-            setSplitPickerOpen(false)
-            setSearchOpen(true)
-          }}
-          onCommands={() => {
-            setSearchOpen(false)
-            setSplitPickerOpen(false)
-            setCommandsOpen(true)
-          }}
-          onSettings={() => {
-            setSearchOpen(false)
-            setCommandsOpen(false)
-            setSplitPickerOpen(false)
-            setSettingsOpen(true)
-          }}
-          onRefresh={refresh}
-        />
+        {!focusActive && (
+          <Header
+            crumbs={crumbs}
+            onNavigate={navigate}
+            showFocus={noteMode}
+            focus={focusActive}
+            focusCombo={formatCombo(shortcuts.focusMode)}
+            onToggleFocus={() => setFocusMode((value) => !value)}
+            onSearch={() => {
+              setCommandsOpen(false)
+              setSplitPickerOpen(false)
+              setSearchOpen(true)
+            }}
+            onCommands={() => {
+              setSearchOpen(false)
+              setSplitPickerOpen(false)
+              setCommandsOpen(true)
+            }}
+            onSettings={() => {
+              setSearchOpen(false)
+              setCommandsOpen(false)
+              setSplitPickerOpen(false)
+              setSettingsOpen(true)
+            }}
+            onRefresh={refresh}
+          />
+        )}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={
@@ -625,7 +708,7 @@ export default function App() {
         </AnimatePresence>
       </div>
 
-      <Dock active={dockActive} onSelect={navigate} badges={badges} />
+      {!focusActive && <Dock active={dockActive} onSelect={navigate} badges={badges} />}
 
       <Suspense fallback={null}>
         {searchOpen && (
@@ -644,6 +727,10 @@ export default function App() {
             open
             onClose={() => setCommandsOpen(false)}
             currentNote={noteRel}
+            bookmarks={bookmarks}
+            onAddBookmark={addBookmark}
+            onOpenBookmark={openBookmark}
+            onDeleteBookmark={removeBookmark}
             onOpenNote={(rel) => {
               navigate(`nota/${rel}`)
               setCommandsOpen(false)

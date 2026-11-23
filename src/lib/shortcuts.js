@@ -66,6 +66,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'note',
   },
   {
+    id: 'focusMode',
+    label: 'Entrar o salir del modo Focus',
+    where: 'Dentro de una nota',
+    def: 'Ctrl+Shift+F',
+    scope: 'note',
+  },
+  {
     id: 'noteTerminal',
     label: 'Abrir o cerrar la terminal de la nota',
     where: 'Dentro de una nota',
