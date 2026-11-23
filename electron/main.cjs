@@ -411,7 +411,7 @@ function registerIpc() {
   ipcMain.handle('vault:overview', (_e, sections) => vault.overview(sections || []))
   ipcMain.handle('vault:list', (_e, rel, deep) => vault.list(rel, deep))
   ipcMain.handle('vault:note', (_e, rel) => vault.note(rel))
-  ipcMain.handle('vault:search', (_e, q) => vault.search(q))
+  ipcMain.handle('vault:search-text', (_e, q) => vault.textSearch(q))
   ipcMain.handle('vault:paths', (_e, q) => vault.paths(q))
   ipcMain.handle('vault:note-paths', (_e, q) => vault.notePaths(q))
   ipcMain.handle('vault:tasks', () => vault.tasks())

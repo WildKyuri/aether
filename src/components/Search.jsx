@@ -6,6 +6,7 @@ import {
   Folder,
   FolderOpen,
   Search as SearchIcon,
+  TextSearch,
 } from 'lucide-react'
 import { vault } from '../lib/api'
 import { modules } from '../modules'
@@ -13,8 +14,9 @@ import { relativeTime } from '../lib/date'
 import { formatBytes } from '../lib/format'
 
 const MODES = [
-  { id: 'notes', label: 'Notas', icon: FileText, action: 'Abre la nota' },
+  { id: 'notes', label: 'Notas', icon: FileText, action: 'Busca por nombre o ruta' },
   { id: 'paths', label: 'Rutas', icon: FolderOpen, action: 'Abre la carpeta o el archivo' },
+  { id: 'text', label: 'Texto', icon: TextSearch, action: 'Busca con ripgrep dentro del vault' },
 ]
 
 function highlight(text, q) {
@@ -49,11 +51,21 @@ function routeForFolder(rel = '') {
 
 const kindLabel = (kind) => (kind === 'folder' ? 'carpeta' : kind === 'pdf' ? 'PDF' : 'imagen')
 
-export default function Search({ open, onClose, onOpenNote, recents = [], sections = [], onNavigate }) {
+export default function Search({
+  open,
+  onClose,
+  onOpenNote,
+  onOpenText,
+  recents = [],
+  sections = [],
+  onNavigate,
+}) {
   const [mode, setMode] = useState('notes')
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [paths, setPaths] = useState({ folders: [], files: [] })
+  const [textResults, setTextResults] = useState([])
+  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [cursor, setCursor] = useState(0)
   const input = useRef(null)
@@ -63,6 +75,7 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
       if (next === mode) return
       setMode(next)
       setCursor(0)
+      setError('')
     },
     [mode]
   )
@@ -72,6 +85,8 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
     setQuery('')
     setResults([])
     setPaths({ folders: [], files: [] })
+    setTextResults([])
+    setError('')
     setMode('notes')
     setCursor(0)
     window.setTimeout(() => input.current?.focus(), 30)
@@ -84,23 +99,23 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
     let id
 
     if (mode === 'notes') {
-      if (q.length < 2) {
+      if (!q) {
         setResults([])
         setBusy(false)
         return
       }
       setBusy(true)
       id = window.setTimeout(() => {
-        vault
-          .search(q)
+        Promise.resolve(vault.notePaths?.(q))
           .then((r) => {
             if (!alive) return
             setResults(r || [])
             setCursor(0)
           })
+          .catch((reason) => alive && setError(reason?.message || 'No se pudieron buscar notas.'))
           .finally(() => alive && setBusy(false))
       }, 160)
-    } else {
+    } else if (mode === 'paths') {
       // En rutas la consulta vacía vale: devuelve las carpetas de la raíz.
       setBusy(true)
       id = window.setTimeout(() => {
@@ -113,6 +128,27 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
           .catch(() => alive && setPaths({ folders: [], files: [] }))
           .finally(() => alive && setBusy(false))
       }, q ? 160 : 0)
+    } else {
+      if (q.length < 2) {
+        setTextResults([])
+        setBusy(false)
+        return
+      }
+      setBusy(true)
+      id = window.setTimeout(() => {
+        Promise.resolve(vault.textSearch?.(q))
+          .then((r) => {
+            if (!alive) return
+            setTextResults(r || [])
+            setCursor(0)
+          })
+          .catch((reason) => {
+            if (!alive) return
+            setTextResults([])
+            setError(reason?.message || 'No se pudo buscar texto con ripgrep.')
+          })
+          .finally(() => alive && setBusy(false))
+      }, 160)
     }
 
     return () => {
@@ -122,6 +158,14 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
   }, [query, open, mode])
 
   const list = useMemo(() => {
+    if (mode === 'text') {
+      return textResults.map((hit) => ({
+        ...hit,
+        kind: 'text',
+        route: `nota/${hit.rel}`,
+        subtitle: `${hit.dir === '.' ? 'raíz' : hit.dir} · línea ${hit.line}`,
+      }))
+    }
     if (mode === 'paths') {
       const folders = (paths.folders || []).map((f) => ({
         ...f,
@@ -149,7 +193,7 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
     }
 
     const q = query.trim()
-    if (q.length < 2) {
+    if (!q) {
       return recents.map((r) => ({
         ...r,
         snippet: '',
@@ -161,8 +205,9 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
       ...r,
       kind: 'note',
       route: `nota/${r.rel}`,
+      subtitle: r.dir === '.' ? 'raíz del vault' : r.dir,
     }))
-  }, [mode, paths, query, results, recents])
+  }, [mode, paths, query, results, recents, textResults])
 
   const q = query.trim()
   const firstFile = list.findIndex((hit) => hit.kind === 'pdf' || hit.kind === 'image')
@@ -170,11 +215,12 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
   const openHit = useCallback(
     (hit) => {
       if (!hit) return
-      if (hit.kind === 'note' || hit.kind === 'recent') onOpenNote(hit.rel)
+      if (hit.kind === 'text') onOpenText?.(hit, q)
+      else if (hit.kind === 'note' || hit.kind === 'recent') onOpenNote(hit.rel)
       else onNavigate(hit.route)
       onClose()
     },
-    [onOpenNote, onNavigate, onClose]
+    [onOpenNote, onOpenText, onNavigate, onClose, q]
   )
 
   useEffect(() => {
@@ -185,7 +231,9 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
         onClose()
       } else if (event.key === 'Tab') {
         event.preventDefault()
-        switchMode(mode === 'notes' ? 'paths' : 'notes')
+        const at = MODES.findIndex((item) => item.id === mode)
+        const step = event.shiftKey ? -1 : 1
+        switchMode(MODES[(at + step + MODES.length) % MODES.length].id)
       } else if (event.key === 'ArrowDown') {
         event.preventDefault()
         setCursor((c) => Math.min(c + 1, Math.max(list.length - 1, 0)))
@@ -216,11 +264,16 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
           <input
             ref={input}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setError('')
+            }}
             placeholder={
               mode === 'notes'
-                ? 'Buscar en 800+ notas del vault…'
-                : 'Buscar carpetas, PDF e imágenes del vault…'
+                ? 'Buscar una nota por nombre o ruta…'
+                : mode === 'paths'
+                  ? 'Buscar carpetas, PDF e imágenes del vault…'
+                  : 'Buscar texto dentro de todas las notas con ripgrep…'
             }
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30"
             style={{ userSelect: 'text' }}
@@ -248,7 +301,7 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
         </div>
 
         <div className="max-h-[54vh] overflow-y-auto p-1.5">
-          {mode === 'notes' && q.length < 2 && (
+          {mode === 'notes' && !q && (
             <div className="px-3 pb-2 pt-3">
               <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.16em] text-white/30">Recientes</p>
               <div className="flex flex-wrap gap-1.5">
@@ -274,11 +327,20 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
             </p>
           )}
 
-          {q.length >= (mode === 'notes' ? 2 : 1) && list.length === 0 && !busy && (
+          {error && !busy && (
+            <p className="px-3 py-8 text-center text-[12px] text-red-300/80">{error}</p>
+          )}
+
+          {!error &&
+            q.length >= (mode === 'text' ? 2 : 1) &&
+            list.length === 0 &&
+            !busy && (
             <p className="px-3 py-8 text-center text-[12px] text-white/35">
               {mode === 'notes'
                 ? `Nada coincide con «${q}».`
-                : `Ninguna carpeta o archivo coincide con «${q}».`}
+                : mode === 'paths'
+                  ? `Ninguna carpeta o archivo coincide con «${q}».`
+                  : `ripgrep no encontró «${q}» en las notas.`}
             </p>
           )}
 
@@ -308,7 +370,13 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
                         {highlight(hit.name, q)}
                       </p>
                       <span className="shrink-0 text-[9.5px] text-white/30">
-                        {mode === 'paths' ? kindLabel(hit.kind) : hit.dir === '.' ? 'raíz' : hit.dir}
+                        {mode === 'paths'
+                          ? kindLabel(hit.kind)
+                          : hit.kind === 'text'
+                            ? `línea ${hit.line}`
+                            : hit.dir === '.'
+                              ? 'raíz'
+                              : hit.dir}
                       </span>
                     </div>
                     {hit.snippet && (
@@ -336,8 +404,10 @@ export default function Search({ open, onClose, onOpenNote, recents = [], sectio
               ? 'Buscando…'
               : mode === 'paths' && !q
                 ? `${list.length} carpeta${list.length === 1 ? '' : 's'}`
-                : mode === 'notes' && q.length < 2
+                : mode === 'notes' && !q
                   ? `${list.length} reciente${list.length === 1 ? '' : 's'}`
+                  : mode === 'text' && q.length < 2
+                    ? 'Escribe al menos 2 caracteres'
                   : `${list.length} resultado${list.length === 1 ? '' : 's'}`}
           </span>
           <span className="flex items-center gap-2">

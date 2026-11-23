@@ -8,7 +8,7 @@ El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con 
 
 ## Instalar
 
-Requisitos: Linux, Node 22 (o `^20.19`; el `.nvmrc` pide 22) y npm. Opcional para diagramas: `java`, `dot` (Graphviz) y el jar de PlantUML del vault. La terminal usa `node-pty`, que se compila al instalar: hacen falta `python`, `make` y `g++` (las prebuilds no incluyen linux-x64). `node-pty` ya está aprobado en `allowScripts` de `package.json`, así que `npm ci` ejecuta su script sin preguntar.
+Requisitos: Linux, Node 22 (o `^20.19`; el `.nvmrc` pide 22), npm y `rg` (ripgrep) para la búsqueda global de texto. Opcional para diagramas: `java`, `dot` (Graphviz) y el jar de PlantUML del vault. La terminal usa `node-pty`, que se compila al instalar: hacen falta `python`, `make` y `g++` (las prebuilds no incluyen linux-x64). `node-pty` ya está aprobado en `allowScripts` de `package.json`, así que `npm ci` ejecuta su script sin preguntar.
 
 ```bash
 cd aether
@@ -103,17 +103,19 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 
 ## Buscador
 
-`Ctrl+K` (o `/` fuera de un campo) abre un modal con dos modos; `Tab` cambia entre ellos.
+`Ctrl+K` (o `/` fuera de un campo) abre un modal con tres modos; `Tab` y `Shift+Tab` recorren las pestañas.
 
 | Modo | Qué busca | Acción |
 | --- | --- | --- |
-| **Notas** | Texto de todas las notas, mínimo dos caracteres; ordena por coincidencia en el nombre y fecha, con fragmento resaltado | Abre la nota |
+| **Notas** | Notas por nombre o ruta; sin consulta muestra las recientes | Abre la nota |
 | **Rutas** | Carpetas, PDF e imágenes por nombre y ruta; la consulta vacía lista las carpetas de la raíz | Abre la carpeta en su sección o el archivo en su visor |
+| **Texto** | Contenido literal de todos los Markdown mediante `rg --json`, sin distinguir mayúsculas; muestra nota, línea y fragmento | Abre la nota y continúa la misma búsqueda dentro de ella |
 
 - Los resultados de rutas se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
 - Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `Ventas`, `Finanzas`, `La IA`); el resto usa `carpeta/<ruta>`.
 - Los vídeos no aparecen: todavía no tienen visor.
-- `vault.paths(q)` vive en `electron/vault.cjs` y se expone como `paths` en el puente.
+- `vault.paths(q)` y `vault.textSearch(q)` viven en `electron/vault.cjs`; el segundo ejecuta ripgrep sin shell, limita la salida a 120 coincidencias y excluye `.obsidian`, `.trash`, `.stversions` y `node_modules`.
+- Dentro de una nota, `Ctrl+F` abre una barra local. Resalta sin modificar el DOM, muestra `actual/total`, usa `Enter` y `Shift+Enter` para avanzar o retroceder y `Esc` para cerrar sin salir del lector. En pantalla dividida busca en el panel activo.
 
 ## PDF e imágenes
 
@@ -149,7 +151,7 @@ Crear y mover a la papelera reproducen las reglas de `onew` y `odel` con formula
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los once atajos editables (búsqueda, búsqueda con tecla suelta, paleta de comandos, nota anterior y siguiente del historial, pantalla dividida, modo Focus, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal`, `shortcuts` y `bookmarks` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los doce atajos editables (búsqueda global, búsqueda con tecla suelta, búsqueda dentro de nota, paleta de comandos, nota anterior y siguiente del historial, pantalla dividida, modo Focus, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal`, `shortcuts` y `bookmarks` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
 
 ## Rendimiento
 
@@ -195,7 +197,8 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
-- `Ctrl+K` o `/` abren la búsqueda; dentro, `Tab` cambia entre Notas y Rutas, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
+- `Ctrl+K` o `/` abren la búsqueda global; dentro, `Tab` cambia entre Notas, Rutas y Texto, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
+- `Ctrl+F` busca dentro de la nota o del panel activo; `Enter` avanza, `Shift+Enter` retrocede y `Esc` cierra la barra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - `Ctrl+←` y `Ctrl+→` vuelven a la nota anterior o avanzan a la siguiente; solo guardan lecturas de notas, no carpetas ni visores.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
@@ -221,7 +224,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
-- `src/components/Search.jsx`: buscador con los modos Notas y Rutas.
+- `src/components/Search.jsx`: buscador global con los modos Notas, Rutas y Texto.
 - `src/components/CommandPalette.jsx`: acciones sobre la nota actual o una nota elegida.
 - `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.
 - `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.

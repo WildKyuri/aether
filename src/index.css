@@ -368,6 +368,16 @@ body {
 /* Notas Markdown                                                    */
 /* ---------------------------------------------------------------- */
 
+::highlight(note-find) {
+  color: inherit;
+  background: rgba(242, 181, 150, 0.28);
+}
+
+::highlight(note-find-active) {
+  color: #17120f;
+  background: #f2b596;
+}
+
 .md-body {
   color: rgba(243, 239, 233, 0.8);
   font-size: 13.2px;

@@ -68,12 +68,10 @@ const baseName = (p) => path.basename(p).replace(MD, '')
 
 let indexCache = null
 let linkCache = null
-let contentCache = null
 
 function invalidate() {
   indexCache = null
   linkCache = null
-  contentCache = null
 }
 
 async function walkIndex() {
@@ -211,7 +209,6 @@ async function update(rel) {
     const at = indexCache.notes.findIndex((item) => item.rel === normalized)
     if (!stat?.isFile()) {
       if (at >= 0) indexCache.notes.splice(at, 1)
-      if (contentCache) contentCache = contentCache.filter((row) => row.rel !== normalized)
       removeLinkSource(normalized)
       refreshFolderStats(indexCache)
       return { updated: at >= 0, removed: true }
@@ -228,16 +225,9 @@ async function update(rel) {
     else indexCache.notes.push(note)
     refreshFolderStats(indexCache)
 
-    if (contentCache || linkCache) {
+    if (linkCache) {
       try {
         const raw = await fsp.readFile(absolute, 'utf8')
-        if (contentCache) {
-          const { body } = splitFrontmatter(raw)
-          const row = { ...note, text: plain(body).toLowerCase() }
-          const contentAt = contentCache.findIndex((item) => item.rel === normalized)
-          if (contentAt >= 0) contentCache[contentAt] = row
-          else contentCache.push(row)
-        }
         removeLinkSource(normalized)
         addLinksFromRaw(normalized, raw)
       } catch {
@@ -459,43 +449,112 @@ async function linkIndex() {
   return map
 }
 
-async function contentIndex() {
-  if (contentCache) return contentCache
-  const index = await walkIndex()
-  const rows = []
-  for (const n of index.notes) {
-    try {
-      const raw = await fsp.readFile(abs(n.rel), 'utf8')
-      const { body } = splitFrontmatter(raw)
-      rows.push({ rel: n.rel, name: n.name, dir: n.dir, mtimeMs: n.mtimeMs, text: plain(body).toLowerCase() })
-    } catch {
-      /* ignorar */
-    }
-  }
-  contentCache = rows
-  return rows
-}
+// Búsqueda literal con ripgrep. No crea un índice de contenido en memoria:
+// devuelve coincidencias con línea y columna, como el buscador de Neovim.
+function textSearch(query) {
+  const q = String(query || '').trim()
+  if (q.length < 2) return Promise.resolve([])
+  if (q.length > 240) return Promise.reject(new Error('La búsqueda es demasiado larga'))
 
-async function search(query) {
-  const q = String(query || '').trim().toLowerCase()
-  if (q.length < 2) return []
-  const rows = await contentIndex()
-  const hits = []
-  for (const row of rows) {
-    const name = row.name.toLowerCase()
-    const inName = name.includes(q)
-    const at = row.text.indexOf(q)
-    if (!inName && at === -1) continue
-    if (inName && at === -1) {
-      hits.push({ rel: row.rel, name: row.name, dir: row.dir, mtimeMs: row.mtimeMs, score: 3, snippet: '' })
-      continue
+  return new Promise((resolve, reject) => {
+    const args = [
+      '--json',
+      '--fixed-strings',
+      '--ignore-case',
+      '--no-ignore',
+      '--glob',
+      '*.md',
+      '--glob',
+      '!.obsidian/**',
+      '--glob',
+      '!.trash/**',
+      '--glob',
+      '!.stversions/**',
+      '--glob',
+      '!node_modules/**',
+      '--',
+      q,
+      '.',
+    ]
+    let child
+    try {
+      child = spawn('rg', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (error) {
+      reject(error)
+      return
     }
-    const start = Math.max(0, at - 55)
-    const snippet = `${start > 0 ? '…' : ''}${row.text.slice(start, at + q.length + 95).trim()}${at + q.length + 95 < row.text.length ? '…' : ''}`
-    hits.push({ rel: row.rel, name: row.name, dir: row.dir, mtimeMs: row.mtimeMs, score: inName ? 5 : 1, snippet })
-  }
-  hits.sort((a, b) => b.score - a.score || b.mtimeMs - a.mtimeMs)
-  return hits.slice(0, 40)
+
+    const hits = []
+    let buffer = ''
+    let stderr = ''
+    let settled = false
+    let limited = false
+    const finish = (fn, value) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      fn(value)
+    }
+    const addLine = (line) => {
+      if (!line || hits.length >= 120) return
+      let event
+      try {
+        event = JSON.parse(line)
+      } catch {
+        return
+      }
+      if (event.type !== 'match') return
+      const data = event.data
+      const rawRel = data.path?.text || ''
+      const full = path.resolve(ROOT, rawRel)
+      if (!inside(full)) return
+      const rel = norm(relOf(full))
+      if (!rel || !MD.test(rel)) return
+      const text = String(data.lines?.text || '').replace(/\r?\n$/, '')
+      const at = text.toLowerCase().indexOf(q.toLowerCase())
+      const start = Math.max(0, at === -1 ? 0 : at - 70)
+      const end = Math.min(text.length, at === -1 ? 260 : at + q.length + 130)
+      const first = data.submatches?.[0]
+      hits.push({
+        rel,
+        name: baseName(rel),
+        dir: path.dirname(rel) === '.' ? '.' : path.dirname(rel).split(path.sep).join('/'),
+        line: Number(data.line_number) || 1,
+        column: Number(first?.start) + 1 || 1,
+        snippet: `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`,
+      })
+      if (hits.length >= 120) {
+        limited = true
+        child.kill()
+      }
+    }
+    const timer = setTimeout(() => {
+      child.kill()
+      finish(reject, new Error('ripgrep tardó demasiado en responder'))
+    }, 10000)
+
+    child.stdout.on('data', (chunk) => {
+      buffer += chunk.toString('utf8')
+      const lines = buffer.split('\n')
+      buffer = lines.pop() || ''
+      for (const line of lines) addLine(line)
+    })
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString('utf8')
+    })
+    child.on('error', (error) => {
+      const message =
+        error?.code === 'ENOENT'
+          ? 'No se encontró ripgrep (rg) en el sistema'
+          : error?.message || 'No se pudo ejecutar ripgrep'
+      finish(reject, new Error(message))
+    })
+    child.on('close', (code) => {
+      if (buffer) addLine(buffer)
+      if (code === 0 || code === 1 || limited) finish(resolve, hits)
+      else finish(reject, new Error(stderr.trim() || `ripgrep terminó con código ${code}`))
+    })
+  })
 }
 
 /* ------------------------------------------------------------------ */
@@ -1202,7 +1261,7 @@ module.exports = {
   rootInfo,
   list,
   note,
-  search,
+  textSearch,
   paths,
   notePaths,
   tasks,

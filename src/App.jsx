@@ -115,6 +115,8 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState([])
   const [focusMode, setFocusMode] = useState(false)
   const [scrollRequest, setScrollRequest] = useState(null)
+  const [noteFindRequest, setNoteFindRequest] = useState(null)
+  const [noteFindOpen, setNoteFindOpen] = useState(false)
 
   const bookmarksRef = useRef([])
   bookmarksRef.current = bookmarks
@@ -158,6 +160,10 @@ export default function App() {
     },
     [persistBookmarks],
   )
+
+  const consumeNoteFindRequest = useCallback(() => {
+    setNoteFindRequest(null)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -386,6 +392,9 @@ export default function App() {
           setSplitPickerOpen(false)
           return
         }
+        // `Note` cierra su barra con este mismo evento. La app solo evita que
+        // el Esc continúe y saque al lector de la nota.
+        if (noteFindOpen) return
         if (focusMode) {
           setFocusMode(false)
           return
@@ -461,7 +470,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, noteFindOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
@@ -596,6 +605,9 @@ export default function App() {
           focus={focusActive}
           onExitFocus={() => setFocusMode(false)}
           scrollRequest={scrollRequest}
+          findRequest={noteFindRequest}
+          onFindRequestHandled={consumeNoteFindRequest}
+          onFindOpenChange={setNoteFindOpen}
           keysActive={!searchOpen && !commandsOpen && !splitPickerOpen && !settingsOpen}
         />
       )
@@ -716,6 +728,10 @@ export default function App() {
             open
             onClose={() => setSearchOpen(false)}
             onOpenNote={(rel) => navigate(`nota/${rel}`)}
+            onOpenText={(hit, query) => {
+              navigate(`nota/${hit.rel}`)
+              setNoteFindRequest({ rel: hit.rel, query, nonce: Date.now() })
+            }}
             onNavigate={navigate}
             recents={overview?.recent || []}
             sections={carouselModules.map((m) => ({ id: m.id, label: m.label }))}

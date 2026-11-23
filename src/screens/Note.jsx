@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import {
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   FileText,
@@ -11,6 +13,7 @@ import {
   ListChecks,
   MapPin,
   Minimize2,
+  Search,
   SquareTerminal,
   Tag,
   X,
@@ -86,6 +89,35 @@ function noteModule(rel, covers) {
   return cover && cover !== base.cover ? { ...base, cover } : base
 }
 
+function findTextRanges(root, query) {
+  const needle = String(query || '').toLocaleLowerCase('es')
+  if (!root || !needle) return []
+  const ranges = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node && ranges.length < 1000) {
+    const parent = node.parentElement
+    const hidden =
+      !parent ||
+      parent.closest('[hidden], [aria-hidden="true"], .md-diagram-source, [data-code-source]') ||
+      (parent.checkVisibility && !parent.checkVisibility({ checkOpacity: false }))
+    if (!hidden) {
+      const text = node.textContent || ''
+      const folded = text.toLocaleLowerCase('es')
+      let at = folded.indexOf(needle)
+      while (at !== -1 && ranges.length < 1000) {
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + needle.length)
+        ranges.push(range)
+        at = folded.indexOf(needle, at + Math.max(needle.length, 1))
+      }
+    }
+    node = walker.nextNode()
+  }
+  return ranges
+}
+
 export default function Note({
   rel,
   module,
@@ -99,6 +131,9 @@ export default function Note({
   focus = false,
   onExitFocus,
   scrollRequest = null,
+  findRequest = null,
+  onFindRequestHandled,
+  onFindOpenChange,
   keysActive = true,
 }) {
   const { assets, covers, notify } = useVault()
@@ -121,6 +156,10 @@ export default function Note({
   const [secondaryRenderError, setSecondaryRenderError] = useState(null)
   const [activePane, setActivePane] = useState('left')
   const [splitHint, setSplitHint] = useState(false)
+  const [findOpen, setFindOpen] = useState(false)
+  const [findQuery, setFindQuery] = useState('')
+  const [findIndex, setFindIndex] = useState(0)
+  const [findCount, setFindCount] = useState(0)
   const hasSplit = Boolean(secondaryRel)
   const pageRef = useRef(null)
   const contentRef = useRef(null)
@@ -129,6 +168,8 @@ export default function Note({
   const prefixRef = useRef(0)
   const hintTimerRef = useRef(0)
   const readingPositionRef = useRef({ single: 0, split: 0, wasSplit: false })
+  const findInputRef = useRef(null)
+  const findRangesRef = useRef([])
   const articleRef = useRef(null)
   const secondaryArticleRef = useRef(null)
   const termOpenRef = useRef(false)
@@ -148,6 +189,123 @@ export default function Note({
   }
 
   const combo = shortcuts?.noteTerminal
+  const findCombo = shortcuts?.findInNote
+
+  const clearFindHighlights = useCallback(() => {
+    CSS.highlights?.delete('note-find')
+    CSS.highlights?.delete('note-find-active')
+    findRangesRef.current = []
+  }, [])
+
+  const activateFindMatch = useCallback(
+    (requested, scroll = true) => {
+      const ranges = findRangesRef.current
+      if (!ranges.length) {
+        setFindIndex(0)
+        return
+      }
+      const index = ((requested % ranges.length) + ranges.length) % ranges.length
+      const active = ranges[index]
+      if (CSS.highlights && globalThis.Highlight) {
+        CSS.highlights.set(
+          'note-find',
+          new Highlight(...ranges.filter((_range, at) => at !== index)),
+        )
+        CSS.highlights.set('note-find-active', new Highlight(active))
+      }
+      setFindIndex(index)
+      if (!scroll) return
+      const container =
+        hasSplit && activePane === 'right'
+          ? rightScrollRef.current
+          : hasSplit
+            ? leftScrollRef.current
+            : pageRef.current
+      const rect = active.getBoundingClientRect()
+      const viewport = container?.getBoundingClientRect()
+      if (!container || !viewport || !rect) return
+      if (rect.top < viewport.top + 36 || rect.bottom > viewport.bottom - 36) {
+        container.scrollBy({
+          top: rect.top - viewport.top - container.clientHeight / 3,
+          behavior: 'smooth',
+        })
+      }
+    },
+    [activePane, hasSplit],
+  )
+
+  const closeFind = useCallback(() => {
+    clearFindHighlights()
+    setFindOpen(false)
+    setFindCount(0)
+  }, [clearFindHighlights])
+
+  useEffect(() => {
+    onFindOpenChange?.(findOpen)
+    return () => onFindOpenChange?.(false)
+  }, [findOpen, onFindOpenChange])
+
+  // La búsqueda local usa la API CSS Custom Highlight: marca texto sin
+  // reescribir el HTML ni desmontar diagramas, enlaces o bloques de código.
+  useEffect(() => {
+    clearFindHighlights()
+    if (!findOpen || !findQuery) {
+      setFindCount(0)
+      setFindIndex(0)
+      return undefined
+    }
+    const root =
+      hasSplit && activePane === 'right' ? secondaryArticleRef.current : articleRef.current
+    const ranges = findTextRanges(root, findQuery)
+    findRangesRef.current = ranges
+    setFindCount(ranges.length)
+    activateFindMatch(0)
+    return clearFindHighlights
+  }, [
+    activePane,
+    activateFindMatch,
+    body,
+    clearFindHighlights,
+    findOpen,
+    findQuery,
+    hasSplit,
+    secondaryBody,
+  ])
+
+  // Un resultado de la búsqueda global abre la nota y continúa aquí con la
+  // misma consulta para saltar a la primera coincidencia visible.
+  useEffect(() => {
+    if (!findRequest || !data || data.rel !== findRequest.rel || !body) return
+    setFindQuery(findRequest.query || '')
+    setFindOpen(true)
+    onFindRequestHandled?.()
+    window.requestAnimationFrame(() => findInputRef.current?.focus())
+  }, [body, data, findRequest, onFindRequestHandled])
+
+  // Atajo configurable de búsqueda local. `Esc` cierra primero esta barra y
+  // no sale de la nota; Enter y Shift+Enter navegan las coincidencias.
+  useEffect(() => {
+    if (!keysActive && !findOpen) return undefined
+    const onKey = (event) => {
+      if (event.target?.closest?.('.aether-term')) return
+      if (findOpen && event.key === 'Escape') {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        closeFind()
+        return
+      }
+      if (!keysActive || !findCombo || !matches(event, findCombo)) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setFindOpen(true)
+      window.requestAnimationFrame(() => {
+        findInputRef.current?.focus()
+        findInputRef.current?.select()
+      })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [closeFind, findCombo, findOpen, keysActive])
 
   // Atajo configurable para abrir o cerrar la terminal de la nota. Se permite
   // incluso con el foco dentro del panel: es un interruptor de la interfaz.
@@ -531,6 +689,60 @@ export default function Note({
         focus ? 'focus-reading px-[7%] pb-10 pt-2' : 'px-[5.5%] pb-[112px] pt-1'
       } ${hasSplit ? 'overflow-hidden' : 'overflow-y-auto'}`}
     >
+      {findOpen && (
+        <div
+          role="search"
+          aria-label="Buscar dentro de la nota"
+          className={`fixed right-[5.5%] z-40 flex items-center gap-1.5 rounded-xl border border-white/12 bg-[#111318]/95 p-1.5 shadow-2xl shadow-black/55 backdrop-blur-xl ${
+            focus ? 'top-3' : 'top-[78px]'
+          }`}
+        >
+          <Search size={13} className="ml-1.5 shrink-0 text-accent/75" />
+          <input
+            ref={findInputRef}
+            value={findQuery}
+            onChange={(event) => setFindQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || !findCount) return
+              event.preventDefault()
+              activateFindMatch(findIndex + (event.shiftKey ? -1 : 1))
+            }}
+            placeholder="Buscar en esta nota…"
+            aria-label="Texto que se buscará dentro de la nota"
+            className="w-[220px] bg-transparent px-1.5 text-[12px] text-white/90 outline-none placeholder:text-white/30"
+            style={{ userSelect: 'text' }}
+          />
+          <span className="min-w-[48px] text-center font-mono text-[9.5px] text-white/40">
+            {findQuery ? (findCount ? `${findIndex + 1}/${findCount}` : '0/0') : '—'}
+          </span>
+          <button
+            onClick={() => activateFindMatch(findIndex - 1)}
+            disabled={!findCount}
+            aria-label="Coincidencia anterior"
+            title="Coincidencia anterior (Shift+Enter)"
+            className="grid h-7 w-7 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white disabled:opacity-25"
+          >
+            <ChevronUp size={13} />
+          </button>
+          <button
+            onClick={() => activateFindMatch(findIndex + 1)}
+            disabled={!findCount}
+            aria-label="Coincidencia siguiente"
+            title="Coincidencia siguiente (Enter)"
+            className="grid h-7 w-7 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white disabled:opacity-25"
+          >
+            <ChevronDown size={13} />
+          </button>
+          <button
+            onClick={closeFind}
+            aria-label="Cerrar búsqueda dentro de la nota"
+            title="Cerrar (Esc)"
+            className="grid h-7 w-7 place-items-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       {focus && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center pt-3">
           <button

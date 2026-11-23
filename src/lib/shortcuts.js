@@ -66,6 +66,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'note',
   },
   {
+    id: 'findInNote',
+    label: 'Buscar texto dentro de la nota',
+    where: 'Dentro de una nota',
+    def: 'Ctrl+F',
+    scope: 'note',
+  },
+  {
     id: 'focusMode',
     label: 'Entrar o salir del modo Focus',
     where: 'Dentro de una nota',
@@ -87,7 +94,7 @@ export const FIXED_SHORTCUTS = [
   { label: 'Abrir o cerrar configuración', where: 'Global', keys: 'Ctrl+,' },
   { label: 'Ir a la sección del dock (1–9, 0)', where: 'Global', keys: ['Ctrl+1', '…', 'Ctrl+0'] },
   { label: 'Mover el cursor por los resultados', where: 'Búsqueda', keys: ['ArrowUp', 'ArrowDown'] },
-  { label: 'Cambiar entre Notas y Rutas', where: 'Búsqueda', keys: 'Tab' },
+  { label: 'Cambiar entre Notas, Rutas y Texto', where: 'Búsqueda', keys: 'Tab' },
   { label: 'Abrir el resultado seleccionado', where: 'Búsqueda', keys: 'Enter' },
   { label: 'Cambiar de panel en la pantalla dividida', where: 'Nota dividida', keys: ['s h', 's l'] },
   { label: 'Cerrar el panel activo de la pantalla dividida', where: 'Nota dividida', keys: 'Ctrl+W' },
