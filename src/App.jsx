@@ -117,6 +117,7 @@ export default function App() {
   const [scrollRequest, setScrollRequest] = useState(null)
   const [noteFindRequest, setNoteFindRequest] = useState(null)
   const [noteFindOpen, setNoteFindOpen] = useState(false)
+  const [presentationOpen, setPresentationOpen] = useState(false)
 
   const bookmarksRef = useRef([])
   bookmarksRef.current = bookmarks
@@ -361,10 +362,8 @@ export default function App() {
     if (!noteMode) {
       setSplitRel(null)
       setSplitPickerOpen(false)
-    } else if (splitRel === noteRel) {
-      setSplitRel(null)
     }
-  }, [noteMode, noteRel, splitRel])
+  }, [noteMode])
 
   // Esc cierra configuración o búsqueda, vuelve de una nota y luego a Inicio.
   useEffect(() => {
@@ -395,6 +394,7 @@ export default function App() {
         // `Note` cierra su barra con este mismo evento. La app solo evita que
         // el Esc continúe y saque al lector de la nota.
         if (noteFindOpen) return
+        if (presentationOpen) return
         if (focusMode) {
           setFocusMode(false)
           return
@@ -470,7 +470,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, noteFindOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, noteFindOpen, presentationOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.
@@ -608,6 +608,7 @@ export default function App() {
           findRequest={noteFindRequest}
           onFindRequestHandled={consumeNoteFindRequest}
           onFindOpenChange={setNoteFindOpen}
+          onPresentationOpenChange={setPresentationOpen}
           keysActive={!searchOpen && !commandsOpen && !splitPickerOpen && !settingsOpen}
         />
       )
@@ -757,7 +758,6 @@ export default function App() {
         {splitPickerOpen && noteMode && (
           <SplitPicker
             open
-            currentNote={noteRel}
             replacing={Boolean(splitRel)}
             onClose={() => setSplitPickerOpen(false)}
             onSelect={(rel) => {

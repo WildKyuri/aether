@@ -412,6 +412,14 @@ function registerIpc() {
   ipcMain.handle('vault:list', (_e, rel, deep) => vault.list(rel, deep))
   ipcMain.handle('vault:note', (_e, rel) => vault.note(rel))
   ipcMain.handle('vault:search-text', (_e, q) => vault.textSearch(q))
+  ipcMain.handle('vault:replace-preview', (_e, q, replacement) =>
+    vault.replacePreview(q, replacement),
+  )
+  ipcMain.handle('vault:replace-text', async (_e, q, replacement, selected) => {
+    const result = await vault.replaceText(q, replacement, selected)
+    if (win && !win.isDestroyed()) win.webContents.send('vault:changed', '*')
+    return result
+  })
   ipcMain.handle('vault:paths', (_e, q) => vault.paths(q))
   ipcMain.handle('vault:note-paths', (_e, q) => vault.notePaths(q))
   ipcMain.handle('vault:tasks', () => vault.tasks())

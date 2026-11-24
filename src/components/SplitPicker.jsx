@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CornerDownLeft, FileText, LoaderCircle, PanelRightOpen, Search, X } from 'lucide-react'
 import { vault } from '../lib/api'
 
-export default function SplitPicker({ open, currentNote, replacing = false, onClose, onSelect }) {
+export default function SplitPicker({ open, replacing = false, onClose, onSelect }) {
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState([])
   const [cursor, setCursor] = useState(0)
@@ -30,7 +30,7 @@ export default function SplitPicker({ open, currentNote, replacing = false, onCl
         .notePaths(query.trim())
         .then((items) => {
           if (!alive) return
-          setNotes((items || []).filter((item) => item.rel !== currentNote))
+          setNotes(items || [])
           setCursor(0)
         })
         .catch((reason) => {
@@ -42,7 +42,7 @@ export default function SplitPicker({ open, currentNote, replacing = false, onCl
       alive = false
       window.clearTimeout(timer)
     }
-  }, [currentNote, open, query])
+  }, [open, query])
 
   useEffect(() => {
     if (!open) return undefined
@@ -140,7 +140,7 @@ export default function SplitPicker({ open, currentNote, replacing = false, onCl
             <div className="grid min-h-[220px] place-items-center text-center text-[12px] text-white/35">
               <div>
                 <Search size={18} className="mx-auto mb-2 text-white/25" />
-                {error || (query ? `Nada coincide con «${query}».` : 'No hay otra nota disponible.')}
+                {error || (query ? `Nada coincide con «${query}».` : 'No hay notas disponibles.')}
               </div>
             </div>
           )}

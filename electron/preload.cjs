@@ -7,6 +7,9 @@ const vault = {
   list: (rel, deep) => ipcRenderer.invoke('vault:list', rel, deep),
   note: (rel) => ipcRenderer.invoke('vault:note', rel),
   textSearch: (q) => ipcRenderer.invoke('vault:search-text', q),
+  replacePreview: (q, replacement) => ipcRenderer.invoke('vault:replace-preview', q, replacement),
+  replaceText: (q, replacement, selected) =>
+    ipcRenderer.invoke('vault:replace-text', q, replacement, selected),
   paths: (q) => ipcRenderer.invoke('vault:paths', q),
   notePaths: (q) => ipcRenderer.invoke('vault:note-paths', q),
   tasks: () => ipcRenderer.invoke('vault:tasks'),

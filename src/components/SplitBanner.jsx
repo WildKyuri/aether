@@ -1,4 +1,4 @@
-import { RefreshCw, X } from 'lucide-react'
+import { MonitorPlay, RefreshCw, X } from 'lucide-react'
 import Cover from './Cover'
 import Scene from './Scene'
 import { useVault } from '../lib/vault'
@@ -40,6 +40,7 @@ export default function SplitBanner({
   rightModule,
   active,
   onActivate,
+  onPresent,
   onReplace,
   onClose,
 }) {
@@ -61,6 +62,14 @@ export default function SplitBanner({
       />
       <div className="split-banner-seam" />
       <div className="absolute right-4 top-3 z-20 flex items-center gap-1.5">
+        <button
+          onClick={onPresent}
+          title="Presentar el panel activo"
+          aria-label="Presentar el panel activo"
+          className="grid h-7 w-7 place-items-center rounded-lg border border-white/12 bg-black/30 text-white/60 backdrop-blur transition-colors hover:bg-black/50 hover:text-white"
+        >
+          <MonitorPlay size={12} />
+        </button>
         <button
           onClick={onReplace}
           title="Reemplazar segunda nota (Ctrl+T)"

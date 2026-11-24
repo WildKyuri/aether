@@ -5,6 +5,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  ReplaceAll,
   Search as SearchIcon,
   TextSearch,
 } from 'lucide-react'
@@ -17,6 +18,7 @@ const MODES = [
   { id: 'notes', label: 'Notas', icon: FileText, action: 'Busca por nombre o ruta' },
   { id: 'paths', label: 'Rutas', icon: FolderOpen, action: 'Abre la carpeta o el archivo' },
   { id: 'text', label: 'Texto', icon: TextSearch, action: 'Busca con ripgrep dentro del vault' },
+  { id: 'replace', label: 'Reemplazar', icon: ReplaceAll, action: 'Vista previa antes de modificar' },
 ]
 
 function highlight(text, q) {
@@ -65,6 +67,11 @@ export default function Search({
   const [results, setResults] = useState([])
   const [paths, setPaths] = useState({ folders: [], files: [] })
   const [textResults, setTextResults] = useState([])
+  const [replacement, setReplacement] = useState('')
+  const [replaceFiles, setReplaceFiles] = useState([])
+  const [selectedFiles, setSelectedFiles] = useState(new Set())
+  const [replaceConfirm, setReplaceConfirm] = useState(false)
+  const [replaceResult, setReplaceResult] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [cursor, setCursor] = useState(0)
@@ -76,6 +83,7 @@ export default function Search({
       setMode(next)
       setCursor(0)
       setError('')
+      setReplaceConfirm(false)
     },
     [mode]
   )
@@ -86,6 +94,11 @@ export default function Search({
     setResults([])
     setPaths({ folders: [], files: [] })
     setTextResults([])
+    setReplacement('')
+    setReplaceFiles([])
+    setSelectedFiles(new Set())
+    setReplaceConfirm(false)
+    setReplaceResult(null)
     setError('')
     setMode('notes')
     setCursor(0)
@@ -128,7 +141,7 @@ export default function Search({
           .catch(() => alive && setPaths({ folders: [], files: [] }))
           .finally(() => alive && setBusy(false))
       }, q ? 160 : 0)
-    } else {
+    } else if (mode === 'text') {
       if (q.length < 2) {
         setTextResults([])
         setBusy(false)
@@ -149,15 +162,42 @@ export default function Search({
           })
           .finally(() => alive && setBusy(false))
       }, 160)
+    } else {
+      if (q.length < 2) {
+        setReplaceFiles([])
+        setSelectedFiles(new Set())
+        setBusy(false)
+        return
+      }
+      setBusy(true)
+      setReplaceConfirm(false)
+      setReplaceResult(null)
+      id = window.setTimeout(() => {
+        Promise.resolve(vault.replacePreview?.(q, replacement))
+          .then((r) => {
+            if (!alive) return
+            const files = r || []
+            setReplaceFiles(files)
+            setSelectedFiles(new Set(files.map((item) => item.rel)))
+          })
+          .catch((reason) => {
+            if (!alive) return
+            setReplaceFiles([])
+            setSelectedFiles(new Set())
+            setError(reason?.message || 'No se pudo preparar el reemplazo.')
+          })
+          .finally(() => alive && setBusy(false))
+      }, 220)
     }
 
     return () => {
       alive = false
       window.clearTimeout(id)
     }
-  }, [query, open, mode])
+  }, [query, replacement, open, mode])
 
   const list = useMemo(() => {
+    if (mode === 'replace') return []
     if (mode === 'text') {
       return textResults.map((hit) => ({
         ...hit,
@@ -209,6 +249,34 @@ export default function Search({
     }))
   }, [mode, paths, query, results, recents, textResults])
 
+  const selectedReplaceCount = replaceFiles
+    .filter((item) => selectedFiles.has(item.rel))
+    .reduce((total, item) => total + item.count, 0)
+
+  const applyReplacement = useCallback(async () => {
+    if (!replaceConfirm) {
+      setReplaceConfirm(true)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const result = await vault.replaceText(
+        query.trim(),
+        replacement,
+        [...selectedFiles],
+      )
+      setReplaceResult(result)
+      setReplaceFiles([])
+      setSelectedFiles(new Set())
+      setReplaceConfirm(false)
+    } catch (reason) {
+      setError(reason?.message || 'No se pudo aplicar el reemplazo.')
+    } finally {
+      setBusy(false)
+    }
+  }, [query, replacement, replaceConfirm, selectedFiles])
+
   const q = query.trim()
   const firstFile = list.findIndex((hit) => hit.kind === 'pdf' || hit.kind === 'image')
 
@@ -235,12 +303,15 @@ export default function Search({
         const step = event.shiftKey ? -1 : 1
         switchMode(MODES[(at + step + MODES.length) % MODES.length].id)
       } else if (event.key === 'ArrowDown') {
+        if (mode === 'replace') return
         event.preventDefault()
         setCursor((c) => Math.min(c + 1, Math.max(list.length - 1, 0)))
       } else if (event.key === 'ArrowUp') {
+        if (mode === 'replace') return
         event.preventDefault()
         setCursor((c) => Math.max(c - 1, 0))
       } else if (event.key === 'Enter') {
+        if (mode === 'replace') return
         event.preventDefault()
         openHit(list[cursor])
       }
@@ -273,7 +344,9 @@ export default function Search({
                 ? 'Buscar una nota por nombre o ruta…'
                 : mode === 'paths'
                   ? 'Buscar carpetas, PDF e imágenes del vault…'
-                  : 'Buscar texto dentro de todas las notas con ripgrep…'
+                  : mode === 'text'
+                    ? 'Buscar texto dentro de todas las notas con ripgrep…'
+                    : 'Texto que se reemplazará en las notas…'
             }
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30"
             style={{ userSelect: 'text' }}
@@ -299,6 +372,23 @@ export default function Search({
           </div>
           <span className="ml-auto truncate text-[9.5px] text-white/30">{activeMode.action}</span>
         </div>
+
+        {mode === 'replace' && (
+          <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 py-2.5">
+            <ReplaceAll size={14} className="shrink-0 text-accent/70" />
+            <input
+              value={replacement}
+              onChange={(event) => {
+                setReplacement(event.target.value)
+                setError('')
+              }}
+              placeholder="Reemplazar por… (puede quedar vacío)"
+              aria-label="Texto de reemplazo"
+              className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none placeholder:text-white/25"
+              style={{ userSelect: 'text' }}
+            />
+          </div>
+        )}
 
         <div className="max-h-[54vh] overflow-y-auto p-1.5">
           {mode === 'notes' && !q && (
@@ -332,6 +422,7 @@ export default function Search({
           )}
 
           {!error &&
+            mode !== 'replace' &&
             q.length >= (mode === 'text' ? 2 : 1) &&
             list.length === 0 &&
             !busy && (
@@ -396,12 +487,74 @@ export default function Search({
               </div>
             )
           })}
+
+          {mode === 'replace' && !error && q.length < 2 && (
+            <p className="px-3 py-10 text-center text-[12px] text-white/35">
+              Escribe al menos dos caracteres para preparar la vista previa.
+            </p>
+          )}
+
+          {mode === 'replace' && !error && q.length >= 2 && !busy && replaceFiles.length === 0 && !replaceResult && (
+            <p className="px-3 py-10 text-center text-[12px] text-white/35">
+              No hay coincidencias para reemplazar.
+            </p>
+          )}
+
+          {mode === 'replace' && replaceResult && (
+            <div className="m-2 rounded-xl border border-emerald-400/20 bg-emerald-400/8 px-4 py-4 text-center">
+              <p className="text-[13px] font-semibold text-emerald-200">
+                {replaceResult.replacements} reemplazos en {replaceResult.files} notas
+              </p>
+              <p className="mt-1 text-[10.5px] text-white/40">El índice del vault ya fue actualizado.</p>
+            </div>
+          )}
+
+          {mode === 'replace' && replaceFiles.map((file) => {
+            const checked = selectedFiles.has(file.rel)
+            return (
+              <section key={file.rel} className="m-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025]">
+                <label className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => {
+                      setReplaceConfirm(false)
+                      setSelectedFiles((current) => {
+                        const next = new Set(current)
+                        if (next.has(file.rel)) next.delete(file.rel)
+                        else next.add(file.rel)
+                        return next
+                      })
+                    }}
+                    className="accent-[var(--accent)]"
+                  />
+                  <FileText size={13} className="text-white/40" />
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white/85">{file.rel}</span>
+                  <span className="text-[9.5px] text-white/35">{file.count} coincidencias</span>
+                </label>
+                {checked && (
+                  <div className="space-y-2 border-t border-white/[0.06] px-3 py-2.5">
+                    {file.changes.map((change) => (
+                      <div key={`${file.rel}-${change.line}`} className="font-mono text-[9.5px] leading-relaxed">
+                        <p className="mb-0.5 text-white/25">línea {change.line}</p>
+                        <p className="truncate text-red-200/55">− {change.before}</p>
+                        <p className="truncate text-emerald-200/65">+ {change.after}</p>
+                      </div>
+                    ))}
+                    {file.truncated && <p className="text-[9px] text-white/25">Vista previa parcial; se reemplazarán todas.</p>}
+                  </div>
+                )}
+              </section>
+            )
+          })}
         </div>
 
         <div className="flex items-center justify-between border-t border-white/[0.07] px-4 py-2 text-[9.5px] text-white/30">
           <span>
             {busy
               ? 'Buscando…'
+              : mode === 'replace'
+                ? `${selectedFiles.size} notas · ${selectedReplaceCount} reemplazos`
               : mode === 'paths' && !q
                 ? `${list.length} carpeta${list.length === 1 ? '' : 's'}`
                 : mode === 'notes' && !q
@@ -410,12 +563,29 @@ export default function Search({
                     ? 'Escribe al menos 2 caracteres'
                   : `${list.length} resultado${list.length === 1 ? '' : 's'}`}
           </span>
-          <span className="flex items-center gap-2">
-            <span>Tab modo</span>
-            <span>↑↓ mover</span>
-            <span>Enter abrir</span>
-            <span>Esc cerrar</span>
-          </span>
+          {mode === 'replace' ? (
+            <div className="flex items-center gap-2">
+              {replaceConfirm && <span className="text-amber-200/70">Confirma la modificación</span>}
+              <button
+                onClick={applyReplacement}
+                disabled={busy || selectedFiles.size === 0 || q.length < 2}
+                className={`rounded-lg px-3 py-1.5 text-[10px] font-semibold transition-colors disabled:opacity-30 ${
+                  replaceConfirm
+                    ? 'bg-red-400/20 text-red-100 hover:bg-red-400/30'
+                    : 'border border-white/10 bg-white/[0.06] text-white/70 hover:bg-white/[0.1]'
+                }`}
+              >
+                {replaceConfirm ? `Confirmar ${selectedReplaceCount} reemplazos` : 'Reemplazar seleccionadas'}
+              </button>
+            </div>
+          ) : (
+            <span className="flex items-center gap-2">
+              <span>Tab modo</span>
+              <span>↑↓ mover</span>
+              <span>Enter abrir</span>
+              <span>Esc cerrar</span>
+            </span>
+          )}
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ import {
   ListChecks,
   MapPin,
   Minimize2,
+  MonitorPlay,
   Search,
   SquareTerminal,
   Tag,
@@ -23,6 +24,7 @@ import { stopSession } from '../lib/terminal'
 import { formatCombo, comboParts, matches } from '../lib/shortcuts'
 import Banner from '../components/Banner'
 import SplitBanner from '../components/SplitBanner'
+import Presentation from '../components/Presentation'
 import { Empty, Loading } from '../components/Empty'
 import { useVault, useVaultData } from '../lib/vault'
 import { vault } from '../lib/api'
@@ -133,6 +135,7 @@ export default function Note({
   findRequest = null,
   onFindRequestHandled,
   onFindOpenChange,
+  onPresentationOpenChange,
   keysActive = true,
 }) {
   const { assets, covers, notify } = useVault()
@@ -159,6 +162,7 @@ export default function Note({
   const [findQuery, setFindQuery] = useState('')
   const [findIndex, setFindIndex] = useState(0)
   const [findCount, setFindCount] = useState(0)
+  const [presentationOpen, setPresentationOpen] = useState(false)
   const hasSplit = Boolean(secondaryRel)
   const pageRef = useRef(null)
   const contentRef = useRef(null)
@@ -189,6 +193,12 @@ export default function Note({
 
   const combo = shortcuts?.noteTerminal
   const findCombo = shortcuts?.findInNote
+  const presentationCombo = shortcuts?.presentationMode
+
+  useEffect(() => {
+    onPresentationOpenChange?.(presentationOpen)
+    return () => onPresentationOpenChange?.(false)
+  }, [onPresentationOpenChange, presentationOpen])
 
   const clearFindHighlights = useCallback(() => {
     CSS.highlights?.delete('note-find')
@@ -305,6 +315,19 @@ export default function Note({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [closeFind, findCombo, findOpen, keysActive])
+
+  useEffect(() => {
+    if (!keysActive || !presentationCombo) return undefined
+    const onKey = (event) => {
+      if (!matches(event, presentationCombo)) return
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"], .aether-term')) return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setPresentationOpen(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [keysActive, presentationCombo])
 
   // Atajo configurable para abrir o cerrar la terminal de la nota. Se permite
   // incluso con el foco dentro del panel: es un interruptor de la interfaz.
@@ -761,6 +784,7 @@ export default function Note({
             rightModule={rightModule}
             active={activePane}
             onActivate={focusPane}
+            onPresent={() => setPresentationOpen(true)}
             onReplace={onReplaceSecondary}
             onClose={onCloseSplit}
           />
@@ -783,6 +807,13 @@ export default function Note({
                     Tablero
                   </button>
                 )}
+                <button
+                  onClick={() => setPresentationOpen(true)}
+                  className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[11.5px] font-bold text-ink shadow-lg shadow-black/25 transition-all hover:brightness-105"
+                >
+                  <MonitorPlay size={13} />
+                  Presentar
+                </button>
               </div>
             }
           >
@@ -1000,6 +1031,13 @@ export default function Note({
             </aside>
           )}
       </div>
+      {presentationOpen && (
+        <Presentation
+          data={hasSplit && activePane === 'right' ? secondaryData : data}
+          assets={assets}
+          onClose={() => setPresentationOpen(false)}
+        />
+      )}
 
       {!hasSplit &&
         termOpen &&

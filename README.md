@@ -4,7 +4,7 @@ Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailw
 
 La app lee el vault como única fuente de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes y una terminal integrada con PTY real (en el dock y en cada nota). Escribe `Tareas.md` (marcar, añadir y editar tareas), `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h) y las notas nuevas creadas desde la paleta. La creación y la papelera operan directamente sobre el vault sin iniciar Obsidian; la edición de contenido se hace en Obsidian o en la terminal.
 
-El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota: el banner se divide en diagonal dentro del mismo rectángulo y cada columna conserva desplazamiento y navegación independientes. Dentro de la división, `s` y luego `h`/`l` cambian de panel como en nvim y `Ctrl+W` cierra el panel activo. `Ctrl+Shift+F` entra al modo Focus, que deja solo la nota (o el panel activo de la división) y oculta cabecera, dock, banner y panel lateral; `Esc` o el botón flotante salen. `Ctrl+←` y `Ctrl+→` recorren las notas visitadas, como un historial del lector. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json` y sobreviven al reinicio. Las notas con `cssclasses: cornell-note` se leen en formato Cornell: título centrado, pistas en la columna izquierda y notas a la derecha con línea divisoria, igual que el plugin Cornell Notes Pro del vault. KaTeX solo se importa al encontrar fórmulas; TikZ carga `public/tikzjax.js` al encontrar su primer bloque y PlantUML solo se ejecuta cuando la nota lo requiere. PlantUML necesita `~/.local/bin/plantuml.jar`, `java` y `dot`. La configuración se toma del plugin `obsidian-plantuml` del vault y se puede pisar desde `~/.config/aether.json`.
+El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Ctrl+←` y `Ctrl+→` recorren las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`.
 
 ## Instalar
 
@@ -103,19 +103,21 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 
 ## Buscador
 
-`Ctrl+K` (o `/` fuera de un campo) abre un modal con tres modos; `Tab` y `Shift+Tab` recorren las pestañas.
+`Ctrl+K` (o `/` fuera de un campo) abre un modal con cuatro modos; `Tab` y `Shift+Tab` recorren las pestañas.
 
 | Modo | Qué busca | Acción |
 | --- | --- | --- |
 | **Notas** | Notas por nombre o ruta; sin consulta muestra las recientes | Abre la nota |
 | **Rutas** | Carpetas, PDF e imágenes por nombre y ruta; la consulta vacía lista las carpetas de la raíz | Abre la carpeta en su sección o el archivo en su visor |
 | **Texto** | Contenido literal de todos los Markdown mediante `rg --json`, sin distinguir mayúsculas; muestra nota, línea y fragmento | Abre la nota y continúa la misma búsqueda dentro de ella |
+| **Reemplazar** | Vista previa por archivo y línea, con texto anterior/nuevo y selección individual | Exige una segunda confirmación y modifica solo las notas marcadas |
 
 - Los resultados de rutas se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
 - Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `Ventas`, `Finanzas`, `La IA`); el resto usa `carpeta/<ruta>`.
 - Los vídeos no aparecen: todavía no tienen visor.
 - `vault.paths(q)` y `vault.textSearch(q)` viven en `electron/vault.cjs`; el segundo ejecuta ripgrep sin shell, limita la salida a 120 coincidencias y excluye `.obsidian`, `.trash`, `.stversions` y `node_modules`.
 - Dentro de una nota, `Ctrl+F` abre una barra local. Resalta sin modificar el DOM, muestra `actual/total`, usa `Enter` y `Shift+Enter` para avanzar o retroceder y `Esc` para cerrar sin salir del lector. En pantalla dividida busca en el panel activo.
+- El reemplazo global es literal e insensible a mayúsculas, admite reemplazo vacío, limita la operación a 100 notas y revierte los archivos ya escritos si una escritura posterior falla.
 
 ## PDF e imágenes
 
@@ -153,7 +155,7 @@ Crear y mover a la papelera reproducen las reglas de `onew` y `odel` con formula
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración, con cuatro bloques: carpeta del vault, **Terminal**, **Apariencia y rendimiento** y **Atajos de teclado**. El carrusel es manual por defecto y se puede activar su avance automático; también se puede desactivar transparencia y desenfoque para reducir GPU. Los doce atajos editables (búsqueda global, búsqueda con tecla suelta, búsqueda dentro de nota, paleta de comandos, nota anterior y siguiente del historial, pantalla dividida, modo Focus, tarjeta anterior/siguiente, abrir tarjeta y terminal de la nota) se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas; los fijos aparecen con candado. Se guarda al instante en las claves `appearance`, `terminal`, `shortcuts` y `bookmarks` de `~/.config/aether.json`, sin tocar el vault. **Restablecer** vuelve a los valores por defecto de los atajos.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración. Los trece atajos editables incluyen búsqueda global/local, paleta, historial, pantalla dividida, presentación, Focus, carrusel y terminal. Se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas.
 
 ## Rendimiento
 
@@ -199,7 +201,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
-- `Ctrl+K` o `/` abren la búsqueda global; dentro, `Tab` cambia entre Notas, Rutas y Texto, `↑` `↓` mueven el cursor, `Enter` abre y `Esc` cierra.
+- `Ctrl+K` o `/` abren la búsqueda global; dentro, `Tab` cambia entre Notas, Rutas, Texto y Reemplazar. Los tres primeros usan `↑` `↓` y `Enter`; Reemplazar usa selección y doble confirmación.
 - `Ctrl+F` busca dentro de la nota o del panel activo; `Enter` avanza, `Shift+Enter` retrocede y `Esc` cierra la barra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - `Ctrl+←` y `Ctrl+→` vuelven a la nota anterior o avanzan a la siguiente; solo guardan lecturas de notas, no carpetas ni visores.
@@ -226,7 +228,8 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
-- `src/components/Search.jsx`: buscador global con los modos Notas, Rutas y Texto.
+- `src/components/Search.jsx`: buscador global con Notas, Rutas, Texto y Reemplazar.
+- `src/components/Presentation.jsx`: presentación Markdown por diapositivas.
 - `src/components/CommandPalette.jsx`: acciones sobre la nota actual o una nota elegida.
 - `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.
 - `src/screens/Image.jsx`: galería de imágenes con zoom, arrastre y miniaturas.

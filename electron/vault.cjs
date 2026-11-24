@@ -557,6 +557,100 @@ function textSearch(query) {
   })
 }
 
+function literalRegex(query) {
+  return new RegExp(String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+}
+
+async function replacePreview(query, replacement = '') {
+  const q = String(query || '').trim()
+  const next = String(replacement ?? '')
+  if (q.length < 2) return []
+  if (q.length > 240) throw new Error('La búsqueda es demasiado larga')
+  if (next.length > 10_000) throw new Error('El reemplazo es demasiado largo')
+  const index = await walkIndex()
+  const files = []
+  for (const note of index.notes) {
+    let raw
+    try {
+      raw = await fsp.readFile(abs(note.rel), 'utf8')
+    } catch {
+      continue
+    }
+    const matches = raw.match(literalRegex(q))
+    if (!matches?.length) continue
+    const changes = []
+    const lines = raw.split(/\r?\n/)
+    for (let line = 0; line < lines.length && changes.length < 12; line += 1) {
+      if (!literalRegex(q).test(lines[line])) continue
+      changes.push({
+        line: line + 1,
+        before: lines[line].slice(0, 320),
+        after: lines[line].replace(literalRegex(q), () => next).slice(0, 320),
+      })
+    }
+    files.push({
+      rel: note.rel,
+      name: note.name,
+      dir: note.dir,
+      count: matches.length,
+      changes,
+      truncated: changes.length < lines.filter((value) => literalRegex(q).test(value)).length,
+    })
+    if (files.length >= 100) break
+  }
+  return files
+}
+
+let replaceRunning = false
+
+async function replaceText(query, replacement = '', selected = []) {
+  if (replaceRunning) throw new Error('Ya hay un reemplazo global en curso.')
+  const q = String(query || '').trim()
+  const next = String(replacement ?? '')
+  if (q.length < 2) throw new Error('Escribe al menos dos caracteres.')
+  if (q.length > 240) throw new Error('La búsqueda es demasiado larga')
+  if (next.length > 10_000) throw new Error('El reemplazo es demasiado largo')
+  const rels = [...new Set((selected || []).map(norm))].slice(0, 100)
+  if (!rels.length) throw new Error('Selecciona al menos una nota.')
+
+  replaceRunning = true
+  const originals = []
+  try {
+    let replacements = 0
+    for (const rel of rels) {
+      if (!MD.test(rel)) throw new Error(`No es una nota Markdown: ${rel}`)
+      if (SKIP.has(rel.split('/')[0])) throw new Error(`No se puede reemplazar dentro de: ${rel}`)
+      const absolute = abs(rel)
+      if (!inside(absolute)) throw new Error(`Ruta fuera del vault: ${rel}`)
+      const stat = await fsp.lstat(absolute)
+      const real = await fsp.realpath(absolute)
+      if (!stat.isFile() || stat.isSymbolicLink() || !inside(real)) {
+        throw new Error(`La ruta no corresponde a una nota válida: ${rel}`)
+      }
+      const raw = await fsp.readFile(absolute, 'utf8')
+      const matches = raw.match(literalRegex(q))
+      if (!matches?.length) continue
+      originals.push({ rel, absolute, raw })
+      await writeAtomic(absolute, raw.replace(literalRegex(q), () => next))
+      replacements += matches.length
+      await update(rel)
+    }
+    return { ok: true, files: originals.length, replacements }
+  } catch (error) {
+    for (const item of originals.reverse()) {
+      try {
+        await writeAtomic(item.absolute, item.raw)
+        await update(item.rel)
+      } catch {
+        /* el error original conserva prioridad */
+      }
+    }
+    throw error
+  } finally {
+    replaceRunning = false
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* Rutas: carpetas y archivos para el segundo modo del buscador        */
 /* ------------------------------------------------------------------ */
@@ -1249,6 +1343,8 @@ module.exports = {
   list,
   note,
   textSearch,
+  replacePreview,
+  replaceText,
   paths,
   notePaths,
   tasks,

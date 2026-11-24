@@ -80,6 +80,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'note',
   },
   {
+    id: 'presentationMode',
+    label: 'Presentar la nota como diapositivas',
+    where: 'Dentro de una nota',
+    def: 'Ctrl+Alt+P',
+    scope: 'note',
+  },
+  {
     id: 'noteTerminal',
     label: 'Abrir o cerrar la terminal de la nota',
     where: 'Dentro de una nota',
@@ -94,7 +101,7 @@ export const FIXED_SHORTCUTS = [
   { label: 'Abrir o cerrar configuración', where: 'Global', keys: 'Ctrl+,' },
   { label: 'Ir a la sección del dock (1–9, 0)', where: 'Global', keys: ['Ctrl+1', '…', 'Ctrl+0'] },
   { label: 'Mover el cursor por los resultados', where: 'Búsqueda', keys: ['ArrowUp', 'ArrowDown'] },
-  { label: 'Cambiar entre Notas, Rutas y Texto', where: 'Búsqueda', keys: 'Tab' },
+  { label: 'Cambiar entre Notas, Rutas, Texto y Reemplazar', where: 'Búsqueda', keys: 'Tab' },
   { label: 'Abrir el resultado seleccionado', where: 'Búsqueda', keys: 'Enter' },
   { label: 'Cambiar de panel en la pantalla dividida', where: 'Nota dividida', keys: ['s h', 's l'] },
   { label: 'Cerrar el panel activo de la pantalla dividida', where: 'Nota dividida', keys: 'Ctrl+W' },
