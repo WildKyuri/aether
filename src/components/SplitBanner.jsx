@@ -1,4 +1,4 @@
-import { ExternalLink, RefreshCw, X } from 'lucide-react'
+import { RefreshCw, X } from 'lucide-react'
 import Cover from './Cover'
 import Scene from './Scene'
 import { useVault } from '../lib/vault'
@@ -13,7 +13,7 @@ function Background({ module }) {
   )
 }
 
-function Side({ side, data, module, active, onActivate, onOpenObsidian }) {
+function Side({ side, data, module, active, onActivate }) {
   return (
     <section
       className={`split-banner-side split-banner-${side}${active ? ' is-active' : ''}`}
@@ -29,17 +29,6 @@ function Side({ side, data, module, active, onActivate, onOpenObsidian }) {
           {data.words.toLocaleString('es-MX')} palabras · {data.rel}
         </p>
       </div>
-      <button
-        onClick={(event) => {
-          event.stopPropagation()
-          onOpenObsidian()
-        }}
-        title={`Abrir ${data.title} en Obsidian`}
-        aria-label={`Abrir ${data.title} en Obsidian`}
-        className="split-banner-obsidian"
-      >
-        <ExternalLink size={12} />
-      </button>
     </section>
   )
 }
@@ -51,7 +40,6 @@ export default function SplitBanner({
   rightModule,
   active,
   onActivate,
-  onOpenObsidian,
   onReplace,
   onClose,
 }) {
@@ -63,7 +51,6 @@ export default function SplitBanner({
         module={leftModule}
         active={active === 'left'}
         onActivate={() => onActivate('left')}
-        onOpenObsidian={() => onOpenObsidian(left.rel)}
       />
       <Side
         side="right"
@@ -71,7 +58,6 @@ export default function SplitBanner({
         module={rightModule}
         active={active === 'right'}
         onActivate={() => onActivate('right')}
-        onOpenObsidian={() => onOpenObsidian(right.rel)}
       />
       <div className="split-banner-seam" />
       <div className="absolute right-4 top-3 z-20 flex items-center gap-1.5">

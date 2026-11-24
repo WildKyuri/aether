@@ -1092,19 +1092,6 @@ async function saveNote(rel, content) {
   return { ok: true, rel: norm(rel) }
 }
 
-function openInObsidian(rel) {
-  try {
-    const child = spawn('obsidian', ['vault=obsidian', 'open', `path=${norm(rel)}`], {
-      detached: true,
-      stdio: 'ignore',
-    })
-    child.unref()
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: error.message }
-  }
-}
-
 /* ------------------------------------------------------------------ */
 /* PlantUML                                                           */
 /* ------------------------------------------------------------------ */
@@ -1272,7 +1259,6 @@ module.exports = {
   overview,
   inboxNotes,
   saveNote,
-  openInObsidian,
   coverMap,
   assetMap,
   plantuml,

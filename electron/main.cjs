@@ -423,7 +423,6 @@ function registerIpc() {
   ipcMain.handle('vault:assets', () => vault.assetMap())
   ipcMain.handle('vault:save', (_e, rel, content) => vault.saveNote(rel, content))
   ipcMain.handle('vault:plantuml', (_e, source) => vault.plantuml(source))
-  ipcMain.handle('vault:open', (_e, rel) => vault.openInObsidian(rel))
   ipcMain.handle('vault:reveal', (_e, rel) => {
     shell.showItemInFolder(vault.abs(rel))
     return { ok: true }

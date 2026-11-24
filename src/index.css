@@ -253,31 +253,6 @@ body {
   pointer-events: none;
 }
 
-.split-banner-obsidian {
-  position: absolute;
-  right: 17%;
-  bottom: 16px;
-  z-index: 7;
-  display: grid;
-  width: 27px;
-  height: 27px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.3);
-  color: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(8px);
-}
-
-.split-banner-right .split-banner-obsidian {
-  right: 18px;
-}
-
-.split-banner-obsidian:hover {
-  background: rgba(0, 0, 0, 0.5);
-  color: #fff;
-}
-
 .split-note-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);

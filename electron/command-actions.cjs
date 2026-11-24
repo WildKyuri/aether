@@ -3,7 +3,7 @@
  *
  * Las funciones de ~/.config/fish/functions no se modifican. `oexport` se
  * invoca por fish; crear reproduce las validaciones de `onew` y escribe el
- * Markdown sin abrir Obsidian; mover a `.trash` usa Obsidian CLI.
+ * Markdown sin abrir Obsidian; eliminar mueve directamente a `.trash`.
  */
 const fs = require('node:fs')
 const path = require('node:path')
@@ -102,6 +102,12 @@ function requireLocalTrash() {
     throw new Error(
       'Obsidian no está configurado para usar `.trash`; se canceló para evitar un borrado permanente.',
     )
+  }
+  const trash = vault.abs('.trash')
+  fs.mkdirSync(trash, { recursive: true })
+  const stat = fs.lstatSync(trash)
+  if (!stat.isDirectory() || stat.isSymbolicLink() || !isInsideRealVault(trash)) {
+    throw new Error('La papelera local no corresponde a una carpeta válida del vault.')
   }
 }
 
@@ -325,16 +331,6 @@ async function listDeletable(query = '') {
     .map(({ item }) => item)
 }
 
-async function runObsidian(args, timeout = 30_000) {
-  const executable = which('obsidian')
-  if (!executable) throw new Error('No se encontró el comando `obsidian`.')
-  const [command, ...options] = args
-  return run(executable, [command, vaultArg(), ...options], {
-    env: { OBSIDIAN_VAULT: vault.ROOT },
-    timeout,
-  })
-}
-
 async function createNote(folder, inputName) {
   if (mutationRunning) throw new Error('Ya hay una modificación del vault en curso.')
   const selected = requireExistingFolder(folder === '.' ? '' : folder)
@@ -387,14 +383,24 @@ async function trashFile(rel) {
 
   mutationRunning = true
   try {
-    // Nunca se pasa `permanent`: Obsidian respeta `trashOption` y lo mueve a
-    // `.trash`, igual que `odel`.
-    await runObsidian(['delete', `path=${target.normalized}`])
-    if (fs.existsSync(target.absolute)) {
-      throw new Error('Obsidian terminó sin mover el archivo a .trash.')
+    const parsed = path.parse(target.normalized)
+    let destinationRel = `.trash/${target.normalized}`
+    let destination = safeAbsolute(destinationRel)
+    let suffix = 1
+    while (fs.existsSync(destination.absolute)) {
+      const renamed = `${parsed.name} ${suffix}${parsed.ext}`
+      destinationRel = `.trash/${parsed.dir ? `${parsed.dir}/` : ''}${renamed}`
+      destination = safeAbsolute(destinationRel)
+      suffix += 1
     }
+    const destinationDir = path.dirname(destination.absolute)
+    fs.mkdirSync(destinationDir, { recursive: true })
+    if (!isInsideRealVault(destinationDir)) {
+      throw new Error('El destino de la papelera queda fuera del vault.')
+    }
+    fs.renameSync(target.absolute, destination.absolute)
     await vault.update(target.normalized)
-    return { ok: true, rel: target.normalized }
+    return { ok: true, rel: target.normalized, trashedRel: destination.normalized }
   } finally {
     mutationRunning = false
   }

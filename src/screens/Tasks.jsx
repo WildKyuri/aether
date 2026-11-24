@@ -253,7 +253,7 @@ function TaskRow({
 
       <button
         onClick={onOpen}
-        aria-label="Abrir la nota de tareas en Obsidian"
+        aria-label="Abrir la nota de tareas en Aether"
         className="mt-0.5 shrink-0 rounded-md p-1 text-white/0 transition-colors hover:bg-white/8 hover:text-white/55 group-hover:text-white/30"
       >
         <ExternalLink size={12} />

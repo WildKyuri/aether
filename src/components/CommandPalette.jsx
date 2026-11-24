@@ -8,7 +8,6 @@ import {
   Command,
   Copy,
   CornerDownLeft,
-  ExternalLink,
   FileOutput,
   FilePlus2,
   FileText,
@@ -129,15 +128,6 @@ const ACTIONS = [
     pick: true,
     operation: 'open-aether',
     keywords: 'abrir elegir aether',
-  },
-  {
-    id: 'obsidian-current',
-    label: 'Abrir la nota actual en Obsidian',
-    detail: 'Usa Obsidian CLI',
-    icon: ExternalLink,
-    current: true,
-    operation: 'open-obsidian',
-    keywords: 'obsidian cli abrir',
   },
   {
     id: 'reveal-current',
@@ -315,10 +305,6 @@ export default function CommandPalette({
           onOpenNote(rel)
           onClose()
           return
-        } else if (action === 'open-obsidian') {
-          const result = await vault.open(rel)
-          if (!result?.ok) throw new Error(result?.error || 'No se pudo abrir Obsidian.')
-          setMessage({ type: 'ok', text: `Abierta en Obsidian: ${noteName(rel)}` })
         } else if (action === 'reveal') {
           await vault.reveal(rel)
           setMessage({ type: 'ok', text: `Mostrada en su carpeta: ${noteName(rel)}` })
@@ -612,7 +598,7 @@ export default function CommandPalette({
                 {pendingDelete?.rel}
               </p>
               <p className="mt-3 text-[10px] text-white/35">
-                No se eliminará permanentemente. Obsidian lo enviará a la papelera local.
+                No se eliminará permanentemente. Aether lo moverá a la papelera local.
               </p>
               <div className="mt-5 flex items-center gap-2">
                 <button

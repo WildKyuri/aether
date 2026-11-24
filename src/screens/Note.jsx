@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
-  ExternalLink,
   FileText,
   FolderOpen,
   Hash,
@@ -612,11 +611,6 @@ export default function Note({
     )
   }
 
-  const openInObsidian = async (target = data.rel) => {
-    const res = await vault.open(target)
-    if (!res?.ok) notify('No se pudo abrir Obsidian', 'error')
-  }
-
   const copyPath = async () => {
     try {
       await navigator.clipboard.writeText(`${data.rel}`)
@@ -767,7 +761,6 @@ export default function Note({
             rightModule={rightModule}
             active={activePane}
             onActivate={focusPane}
-            onOpenObsidian={openInObsidian}
             onReplace={onReplaceSecondary}
             onClose={onCloseSplit}
           />
@@ -790,13 +783,6 @@ export default function Note({
                     Tablero
                   </button>
                 )}
-                <button
-                  onClick={() => openInObsidian()}
-                  className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[11.5px] font-bold text-ink shadow-lg shadow-black/25 transition-all hover:brightness-105"
-                >
-                  <ExternalLink size={13} />
-                  Obsidian
-                </button>
               </div>
             }
           >

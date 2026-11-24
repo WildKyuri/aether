@@ -18,7 +18,6 @@ const vault = {
   assets: () => ipcRenderer.invoke('vault:assets'),
   save: (rel, content) => ipcRenderer.invoke('vault:save', rel, content),
   plantuml: (source) => ipcRenderer.invoke('vault:plantuml', source),
-  open: (rel) => ipcRenderer.invoke('vault:open', rel),
   reveal: (rel) => ipcRenderer.invoke('vault:reveal', rel),
   openFile: (rel) => ipcRenderer.invoke('vault:open-file', rel),
   refresh: () => ipcRenderer.invoke('vault:refresh'),
