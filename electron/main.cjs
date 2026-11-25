@@ -6,6 +6,8 @@ const { Readable } = require('node:stream')
 const vault = require('./vault.cjs')
 const commandActions = require('./command-actions.cjs')
 const { terminalSettings: buildTerminalSettings } = require('./terminal-config.cjs')
+const { createGitWorkspace } = require('./git-workspace.cjs')
+const { createGitHubWorkspace } = require('./github-workspace.cjs')
 
 app.setName('aether')
 
@@ -285,7 +287,12 @@ const clamp = (value, min, max, fallback) => {
 // Carpeta de trabajo: la que pide la interfaz (relativa al vault) o la raíz.
 function terminalCwd(rel) {
   try {
-    const dir = rel ? vault.abs(rel) : vault.ROOT
+    const dir =
+      rel && path.isAbsolute(rel) && gitWorkspace?.isRegisteredPath(rel)
+        ? rel
+        : rel
+          ? vault.abs(rel)
+          : vault.ROOT
     if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return dir
   } catch {
     /* ruta fuera del vault o inexistente: cae a la raíz */
@@ -406,6 +413,140 @@ function writeShortcuts(input) {
   return writeConfig({ shortcuts: sanitizeShortcuts(input) }).shortcuts
 }
 
+const gitWorkspace = createGitWorkspace({
+  readConfig: readConfigFile,
+  writeConfig,
+  validateNote: (rel) => {
+    if (!/\.md$/i.test(rel)) throw new Error('Solo se pueden vincular notas Markdown.')
+    const file = vault.abs(rel)
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      throw new Error('La nota vinculada no existe en el vault.')
+    }
+    return file
+  },
+  validateFolder: (rel) => {
+    const folder = vault.abs(rel)
+    const stat = fs.lstatSync(folder)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error('La carpeta vinculada no es válida.')
+    }
+    return folder
+  },
+})
+
+const githubWorkspace = createGitHubWorkspace({
+  readConfig: readConfigFile,
+  writeConfig,
+  validateNote: (rel) => {
+    if (!/\.md$/i.test(rel)) throw new Error('Solo se pueden vincular notas Markdown.')
+    const file = vault.abs(rel)
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      throw new Error('La nota vinculada no existe en el vault.')
+    }
+    return file
+  },
+  validateFolder: (rel) => {
+    const folder = vault.abs(rel)
+    const stat = fs.lstatSync(folder)
+    if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      throw new Error('La carpeta vinculada no es válida.')
+    }
+    return folder
+  },
+})
+
+async function setProjectLinks(idInput, addInput, removeInput) {
+  const id = String(idInput || '')
+  const add = Array.isArray(addInput)
+    ? [...new Set(addInput.map((item) => String(item).slice(0, 2000)))].slice(0, 200)
+    : []
+  const remove = Array.isArray(removeInput)
+    ? [...new Set(removeInput.map((item) => String(item).slice(0, 2000)))].slice(0, 200)
+    : []
+  const [localCatalog, remoteCatalog] = await Promise.all([
+    gitWorkspace.catalog(),
+    githubWorkspace.catalog(false),
+  ])
+
+  if (id.startsWith('github:')) {
+    const requested = id.slice('github:'.length).toLowerCase()
+    const remote = remoteCatalog.repositories.find(
+      (repo) => repo.fullName.toLowerCase() === requested,
+    )
+    if (!remote) throw new Error('El repositorio de GitHub no está en el catálogo.')
+    const result = githubWorkspace.setLinks(remote.fullName, add, remove)
+    const local = localCatalog.repositories.find(
+      (repo) => repo.githubFullName?.toLowerCase() === requested,
+    )
+    if (local && (add.length || remove.length)) {
+      gitWorkspace.setLinks(local.id, [], [...new Set([...add, ...remove])])
+    }
+    return { ...result, source: 'github', id: remote.id }
+  }
+
+  const local = localCatalog.repositories.find((repo) => repo.id === id)
+  if (!local) throw new Error('El repositorio local no está registrado.')
+  const remote = local.githubFullName
+    ? remoteCatalog.repositories.find(
+        (repo) => repo.fullName.toLowerCase() === local.githubFullName.toLowerCase(),
+      )
+    : null
+  if (remote) {
+    const result = githubWorkspace.setLinks(remote.fullName, add, remove)
+    if (add.length || remove.length) {
+      gitWorkspace.setLinks(local.id, [], [...new Set([...add, ...remove])])
+    }
+    return { ...result, source: 'github', id: remote.id, localId: local.id }
+  }
+  return { ...gitWorkspace.setLinks(local.id, add, remove), source: 'local', id: local.id }
+}
+
+async function setProjectFolders(idInput, addInput, removeInput) {
+  const id = String(idInput || '')
+  const add = Array.isArray(addInput)
+    ? [...new Set(addInput.map((item) => String(item).slice(0, 2000)))].slice(0, 200)
+    : []
+  const remove = Array.isArray(removeInput)
+    ? [...new Set(removeInput.map((item) => String(item).slice(0, 2000)))].slice(0, 200)
+    : []
+  const [localCatalog, remoteCatalog] = await Promise.all([
+    gitWorkspace.catalog(),
+    githubWorkspace.catalog(false),
+  ])
+
+  if (id.startsWith('github:')) {
+    const requested = id.slice('github:'.length).toLowerCase()
+    const remote = remoteCatalog.repositories.find(
+      (repo) => repo.fullName.toLowerCase() === requested,
+    )
+    if (!remote) throw new Error('El repositorio de GitHub no está en el catálogo.')
+    const result = githubWorkspace.setFolders(remote.fullName, add, remove)
+    const local = localCatalog.repositories.find(
+      (repo) => repo.githubFullName?.toLowerCase() === requested,
+    )
+    if (local && (add.length || remove.length)) {
+      gitWorkspace.setFolders(local.id, [], [...new Set([...add, ...remove])])
+    }
+    return { ...result, source: 'github', id: remote.id }
+  }
+
+  const local = localCatalog.repositories.find((repo) => repo.id === id)
+  if (!local) throw new Error('El repositorio local no está registrado.')
+  const remote = local.githubFullName
+    ? remoteCatalog.repositories.find(
+        (repo) => repo.fullName.toLowerCase() === local.githubFullName.toLowerCase(),
+      )
+    : null
+  if (remote) {
+    const result = githubWorkspace.setFolders(remote.fullName, add, remove)
+    if (add.length || remove.length) {
+      gitWorkspace.setFolders(local.id, [], [...new Set([...add, ...remove])])
+    }
+    return { ...result, source: 'github', id: remote.id, localId: local.id }
+  }
+  return { ...gitWorkspace.setFolders(local.id, add, remove), source: 'local', id: local.id }
+}
+
 function registerIpc() {
   ipcMain.handle('vault:root', () => vault.rootInfo())
   ipcMain.handle('vault:overview', (_e, sections) => vault.overview(sections || []))
@@ -463,6 +604,152 @@ function registerIpc() {
     }
   })
   ipcMain.handle('terminal:stop', (_e, key) => stopTerminal(String(key)))
+  ipcMain.handle('git:catalog', () => gitWorkspace.catalog())
+  ipcMain.handle('git:choose-root', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Autorizar una carpeta para Git Workspace',
+      buttonLabel: 'Autorizar y detectar',
+      properties: ['openDirectory'],
+    })
+    if (canceled || !filePaths?.[0]) return { canceled: true }
+    return gitWorkspace.addRoot(filePaths[0])
+  })
+  ipcMain.handle('git:choose-repository', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Registrar un repositorio Git',
+      buttonLabel: 'Registrar repositorio',
+      properties: ['openDirectory'],
+    })
+    if (canceled || !filePaths?.[0]) return { canceled: true }
+    return gitWorkspace.registerRepository(filePaths[0], true)
+  })
+  ipcMain.handle('git:refresh-root', (_e, root) => gitWorkspace.refreshRoot(root))
+  ipcMain.handle('git:set-active', (_e, id) => {
+    const value = String(id || '')
+    return value.startsWith('github:')
+      ? githubWorkspace.setActive(value)
+      : gitWorkspace.setActive(value)
+  })
+  ipcMain.handle('git:status', (_e, id) => gitWorkspace.status(String(id || '')))
+  ipcMain.handle('git:history', (_e, id, limit, options) =>
+    gitWorkspace.history(String(id || ''), limit, options || {}),
+  )
+  ipcMain.handle('git:branches', (_e, id) => gitWorkspace.branches(String(id || '')))
+  ipcMain.handle('git:changes', (_e, id, commit) =>
+    gitWorkspace.changes(String(id || ''), String(commit || '')),
+  )
+  ipcMain.handle('git:diff', (_e, id, options) =>
+    gitWorkspace.diff(String(id || ''), options || {}),
+  )
+  ipcMain.handle('git:links-for-note', async (_e, rel) => {
+    const note = String(rel || '')
+    const local = gitWorkspace.linkedForNote(note)
+    const remote = githubWorkspace.linkedForNote(note)
+    const catalog = await gitWorkspace.catalog()
+    const localByRemote = new Map(
+      catalog.repositories
+        .filter((repo) => repo.githubFullName)
+        .map((repo) => [repo.githubFullName.toLowerCase(), repo]),
+    )
+    const result = local.map((repo) => {
+      const match = catalog.repositories.find((item) => item.id === repo.id)
+      return { ...repo, source: 'local', githubFullName: match?.githubFullName || '' }
+    })
+    for (const repo of remote) {
+      const match = localByRemote.get(repo.fullName.toLowerCase())
+      if (match) {
+        if (!result.some((item) => item.id === match.id)) {
+          result.push({
+            id: match.id,
+            source: 'local',
+            name: match.name,
+            path: match.path,
+            githubFullName: repo.fullName,
+          })
+        }
+      } else {
+        result.push(repo)
+      }
+    }
+    return result
+  })
+  ipcMain.handle('git:set-link', (_e, id, rel, linked) =>
+    setProjectLinks(
+      id,
+      linked ? [String(rel || '')] : [],
+      linked ? [] : [String(rel || '')],
+    ),
+  )
+  ipcMain.handle('git:set-links', (_e, id, add, remove) =>
+    setProjectLinks(id, add, remove),
+  )
+  ipcMain.handle('git:link-status', (_e, notes) => {
+    const result = {}
+    for (const note of [...new Set(Array.isArray(notes) ? notes.map(String) : [])].slice(0, 500)) {
+      try {
+        const file = vault.abs(note)
+        result[note] = /\.md$/i.test(note) && fs.existsSync(file) && fs.statSync(file).isFile()
+      } catch {
+        result[note] = false
+      }
+    }
+    return result
+  })
+  ipcMain.handle('git:set-folders', (_e, id, add, remove) =>
+    setProjectFolders(id, add, remove),
+  )
+  ipcMain.handle('git:folder-notes', (_e, folders) =>
+    vault.notesInFolders(Array.isArray(folders) ? folders.map(String) : []),
+  )
+  ipcMain.handle('git:folder-status', (_e, folders) => {
+    const result = {}
+    for (const folder of [...new Set(Array.isArray(folders) ? folders.map(String) : [])].slice(0, 200)) {
+      try {
+        const target = vault.abs(folder)
+        const stat = fs.lstatSync(target)
+        result[folder] = stat.isDirectory() && !stat.isSymbolicLink()
+      } catch {
+        result[folder] = false
+      }
+    }
+    return result
+  })
+  ipcMain.handle('github:auth-status', (_e, force) => githubWorkspace.authStatus(!!force))
+  ipcMain.handle('github:catalog', () => githubWorkspace.catalog())
+  ipcMain.handle('github:refresh', () => githubWorkspace.refreshRepositories())
+  ipcMain.handle('github:branches', (_e, fullName, refresh) =>
+    githubWorkspace.branches(String(fullName || ''), !!refresh),
+  )
+  ipcMain.handle('github:history', (_e, fullName, ref, limit, refresh, skip) =>
+    githubWorkspace.history(
+      String(fullName || ''),
+      String(ref || ''),
+      limit,
+      !!refresh,
+      skip,
+    ),
+  )
+  ipcMain.handle('github:tags', (_e, fullName, refresh) =>
+    githubWorkspace.tags(String(fullName || ''), !!refresh),
+  )
+  ipcMain.handle('github:changes', (_e, fullName, commit, refresh) =>
+    githubWorkspace.changes(String(fullName || ''), String(commit || ''), !!refresh),
+  )
+  ipcMain.handle('github:diff', (_e, fullName, commit, file, refresh) =>
+    githubWorkspace.diff(
+      String(fullName || ''),
+      String(commit || ''),
+      String(file || ''),
+      !!refresh,
+    ),
+  )
+  ipcMain.handle('github:set-link', (_e, fullName, rel, linked) =>
+    setProjectLinks(
+      `github:${String(fullName || '').toLowerCase()}`,
+      linked ? [String(rel || '')] : [],
+      linked ? [] : [String(rel || '')],
+    ),
+  )
   ipcMain.handle('commands:export-pdf', (_e, rel, options) =>
     commandActions.exportPdf(rel, options || {}),
   )

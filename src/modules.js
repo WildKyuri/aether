@@ -5,11 +5,29 @@ import {
   Code2,
   TrendingUp,
   Inbox,
+  FolderGit2,
   Wallet,
   BrainCircuit,
   Lightbulb,
   SquareTerminal,
 } from 'lucide-react'
+
+// La sección deja de estar en el dock, pero su descriptor y sus rutas se
+// conservan para no perder la configuración histórica de Finanzas.
+export const financeModule = {
+  id: 'finanzas',
+  label: 'Finanzas',
+  title: 'Finanzas',
+  icon: Wallet,
+  screen: 'browse',
+  folder: '30 Trade',
+  pins: ['compras.md'],
+  cover: 'finanzas',
+  coverPos: '50% 55%',
+  palette: ['#151a0b', '#6a7a22', '#c0b040'],
+  crumb: ['Finanzas'],
+  group: 0,
+}
 
 /*
  * Registro de secciones. El dock, el carrusel y las rutas salen de esta lista.
@@ -18,7 +36,7 @@ import {
  *  label      texto del dock
  *  title      título grande del carrusel y del banner
  *  icon       icono de lucide-react
- *  screen     'home' | 'tasks' | 'browse' | 'inbox' | 'note'
+ *  screen     'home' | 'tasks' | 'browse' | 'inbox' | 'note' | 'terminal' | 'git'
  *  folder     carpeta del vault que alimenta la sección (screen: browse)
  *  note       nota concreta que alimenta la sección (screen: note)
  *  pins       notas que se muestran destacadas dentro de la sección
@@ -105,17 +123,14 @@ export const modules = [
     group: 0,
   },
   {
-    id: 'finanzas',
-    label: 'Finanzas',
-    title: 'Finanzas',
-    icon: Wallet,
-    screen: 'browse',
-    folder: '30 Trade',
-    pins: ['compras.md'],
-    cover: 'finanzas',
+    id: 'git',
+    label: 'Git',
+    title: 'Git Workspace',
+    icon: FolderGit2,
+    screen: 'git',
     coverPos: '50% 55%',
-    palette: ['#151a0b', '#6a7a22', '#c0b040'],
-    crumb: ['Finanzas'],
+    palette: ['#0b1416', '#1d5960', '#55a9a8'],
+    crumb: ['Git Workspace'],
     group: 0,
   },
   {

@@ -24,6 +24,13 @@ export const SHORTCUT_ACTIONS = [
     scope: 'global',
   },
   {
+    id: 'gitWorkspace',
+    label: 'Abrir Git Workspace',
+    where: 'Global',
+    def: 'Ctrl+Shift+G',
+    scope: 'global',
+  },
+  {
     id: 'historyBack',
     label: 'Nota anterior del historial',
     where: 'Global, fuera de un campo',

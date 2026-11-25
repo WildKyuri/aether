@@ -13,6 +13,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  GitBranch,
   LoaderCircle,
   Search,
   Trash2,
@@ -21,6 +22,14 @@ import {
 import { vault } from '../lib/api'
 
 const ACTIONS = [
+  {
+    id: 'open-git-workspace',
+    label: 'Abrir Git Workspace',
+    detail: 'Proyectos, historial y cambios locales',
+    icon: GitBranch,
+    operation: 'navigate-git',
+    keywords: 'git repositorios proyectos historial cambios',
+  },
   {
     id: 'create-note',
     label: 'Crear una nota nueva',
@@ -151,6 +160,7 @@ export default function CommandPalette({
   onAddBookmark,
   onOpenBookmark,
   onDeleteBookmark,
+  onNavigate,
 }) {
   const [mode, setMode] = useState('commands')
   const [operation, setOperation] = useState(null)
@@ -325,6 +335,10 @@ export default function CommandPalette({
         setMessage({ type: 'error', text: 'Esta acción necesita una nota abierta.' })
         return
       }
+      if (command.operation === 'navigate-git') {
+        onNavigate?.('git')
+        return
+      }
       if (command.pick) {
         setMode('notes')
         setOperation(command.operation)
@@ -345,7 +359,7 @@ export default function CommandPalette({
       }
       runOnNote(command.operation, currentNote)
     },
-    [busy, currentNote, runOnNote],
+    [busy, currentNote, onNavigate, runOnNote],
   )
 
   const createNote = useCallback(async () => {

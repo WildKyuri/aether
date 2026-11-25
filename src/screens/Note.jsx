@@ -7,6 +7,7 @@ import {
   Copy,
   FileText,
   FolderOpen,
+  GitBranch,
   Hash,
   Link2,
   ListChecks,
@@ -136,6 +137,7 @@ export default function Note({
   onFindRequestHandled,
   onFindOpenChange,
   onPresentationOpenChange,
+  onOpenGit,
   keysActive = true,
 }) {
   const { assets, covers, notify } = useVault()
@@ -163,6 +165,7 @@ export default function Note({
   const [findIndex, setFindIndex] = useState(0)
   const [findCount, setFindCount] = useState(0)
   const [presentationOpen, setPresentationOpen] = useState(false)
+  const [gitLinks, setGitLinks] = useState([])
   const hasSplit = Boolean(secondaryRel)
   const pageRef = useRef(null)
   const contentRef = useRef(null)
@@ -177,6 +180,17 @@ export default function Note({
   const secondaryArticleRef = useRef(null)
   const termOpenRef = useRef(false)
   termOpenRef.current = termOpen
+
+  useEffect(() => {
+    let alive = true
+    window.aether?.git
+      ?.linksForNote(rel)
+      ?.then((links) => alive && setGitLinks(Array.isArray(links) ? links : []))
+      ?.catch?.(() => alive && setGitLinks([]))
+    return () => {
+      alive = false
+    }
+  }, [rel])
 
   // Al salir de la nota se cierra el PTY del panel (la sesión `main` no se toca).
   useEffect(
@@ -1007,6 +1021,28 @@ export default function Note({
               Los enlaces <Hash size={9} className="inline" /> saltan a otras notas del vault.
             </p>
           </AsideCard>
+
+          {!!gitLinks.length && (
+            <AsideCard title="Git">
+              <div className="space-y-1.5">
+                {gitLinks.map((repo) => (
+                  <button
+                    key={repo.id}
+                    onClick={() => onOpenGit?.(repo.id)}
+                    title={`Abrir ${repo.name} en Git Workspace`}
+                    className="flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-2 text-left text-[10.8px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <GitBranch size={12} className="shrink-0 text-emerald-200/70" />
+                    <span className="min-w-0 flex-1 truncate">{repo.name}</span>
+                    <span className="shrink-0 text-[9px] text-white/30">Abrir</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[10px] leading-relaxed text-white/35">
+                Repositorios vinculados desde Git Workspace; el Markdown no se modifica.
+              </p>
+            </AsideCard>
+          )}
 
           <AsideCard title="Terminal">
             <button

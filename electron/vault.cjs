@@ -749,6 +749,29 @@ async function notePaths(query) {
   }))
 }
 
+// Resuelve vínculos dinámicos de carpetas sin modificar las notas. Una carpeta
+// incluye toda su rama; el resultado siempre refleja el índice actual del vault.
+async function notesInFolders(input) {
+  const folders = [...new Set(Array.isArray(input) ? input : [])]
+    .map((item) => norm(String(item || '')))
+    .filter((item) => item === '.' || (item && !item.startsWith('..')))
+    .slice(0, 200)
+  if (!folders.length) return []
+  const index = await walkIndex()
+  return index.notes
+    .filter((note) =>
+      folders.some((folder) => folder === '.' || note.dir === folder || note.dir.startsWith(`${folder}/`)),
+    )
+    .slice(0, 5000)
+    .map((note) => ({
+      rel: note.rel,
+      name: note.name,
+      dir: note.dir,
+      mtimeMs: note.mtimeMs,
+      size: note.size,
+    }))
+}
+
 function parseTasks(raw) {
   const lines = raw.split(/\r?\n/)
   const tasks = []
@@ -1347,6 +1370,7 @@ module.exports = {
   replaceText,
   paths,
   notePaths,
+  notesInFolders,
   tasks,
   addTask,
   toggleTask,

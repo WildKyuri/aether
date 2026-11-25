@@ -55,6 +55,40 @@ contextBridge.exposeInMainWorld('aether', {
       return () => ipcRenderer.removeListener('terminal:exit', handler)
     },
   },
+  git: {
+    catalog: () => ipcRenderer.invoke('git:catalog'),
+    chooseRoot: () => ipcRenderer.invoke('git:choose-root'),
+    chooseRepository: () => ipcRenderer.invoke('git:choose-repository'),
+    refreshRoot: (root) => ipcRenderer.invoke('git:refresh-root', root),
+    setActive: (id) => ipcRenderer.invoke('git:set-active', id),
+    status: (id) => ipcRenderer.invoke('git:status', id),
+    history: (id, limit, options) => ipcRenderer.invoke('git:history', id, limit, options),
+    branches: (id) => ipcRenderer.invoke('git:branches', id),
+    changes: (id, commit) => ipcRenderer.invoke('git:changes', id, commit),
+    diff: (id, options) => ipcRenderer.invoke('git:diff', id, options),
+    linksForNote: (rel) => ipcRenderer.invoke('git:links-for-note', rel),
+    setLink: (id, rel, linked) => ipcRenderer.invoke('git:set-link', id, rel, linked),
+    setLinks: (id, add, remove) => ipcRenderer.invoke('git:set-links', id, add, remove),
+    linkStatus: (notes) => ipcRenderer.invoke('git:link-status', notes),
+    setFolders: (id, add, remove) => ipcRenderer.invoke('git:set-folders', id, add, remove),
+    folderNotes: (folders) => ipcRenderer.invoke('git:folder-notes', folders),
+    folderStatus: (folders) => ipcRenderer.invoke('git:folder-status', folders),
+  },
+  github: {
+    authStatus: (force) => ipcRenderer.invoke('github:auth-status', force),
+    catalog: () => ipcRenderer.invoke('github:catalog'),
+    refresh: () => ipcRenderer.invoke('github:refresh'),
+    branches: (fullName, refresh) => ipcRenderer.invoke('github:branches', fullName, refresh),
+    history: (fullName, ref, limit, refresh, skip) =>
+      ipcRenderer.invoke('github:history', fullName, ref, limit, refresh, skip),
+    tags: (fullName, refresh) => ipcRenderer.invoke('github:tags', fullName, refresh),
+    changes: (fullName, commit, refresh) =>
+      ipcRenderer.invoke('github:changes', fullName, commit, refresh),
+    diff: (fullName, commit, file, refresh) =>
+      ipcRenderer.invoke('github:diff', fullName, commit, file, refresh),
+    setLink: (fullName, rel, linked) =>
+      ipcRenderer.invoke('github:set-link', fullName, rel, linked),
+  },
   commands: {
     exportPdf: (rel, options) => ipcRenderer.invoke('commands:export-pdf', rel, options),
     listFolders: (query) => ipcRenderer.invoke('commands:list-folders', query),

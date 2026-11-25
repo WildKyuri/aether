@@ -21,7 +21,7 @@ import Setup from './components/Setup'
 import { DEFAULT_SHORTCUTS, formatCombo, matches, resolveShortcuts } from './lib/shortcuts'
 import { DEFAULT_APPEARANCE, resolveAppearance } from './lib/appearance'
 import { readReadingPosition } from './lib/bookmarks'
-import { invalidateTerminalConfig } from './lib/terminal'
+import { getSession, invalidateTerminalConfig, startSession, writeSession } from './lib/terminal'
 import Page from './components/Page'
 import { Empty, Loading } from './components/Empty'
 
@@ -37,6 +37,7 @@ const Note = lazy(() => import('./screens/Note'))
 const Pdf = lazy(() => import('./screens/Pdf'))
 const ImageViewer = lazy(() => import('./screens/Image'))
 const TerminalScreen = lazy(() => import('./screens/Terminal'))
+const GitWorkspace = lazy(() => import('./screens/GitWorkspace'))
 
 const safeDecode = (s) => {
   try {
@@ -244,6 +245,24 @@ export default function App() {
     setRoute(next)
   }, [])
 
+  const openTerminalAt = useCallback(
+    async (cwd) => {
+      const session = getSession('main')
+      if (session.running) {
+        if (session.cwd !== cwd) {
+          const quoted = `'${String(cwd).replaceAll("'", "'\\''")}'`
+          session.cwd = cwd
+          session.cwdRel = cwd
+          writeSession('main', `cd -- ${quoted}\r`)
+        }
+      } else {
+        await startSession('main', { cwd })
+      }
+      navigate('terminal')
+    },
+    [navigate],
+  )
+
   // Vuelve o avanza en el historial sin registrar el salto como navegación.
   const goHistory = useCallback((direction) => {
     const source = direction === 'back' ? backRef : forwardRef
@@ -430,6 +449,14 @@ export default function App() {
         return
       }
       if (commandsOpen) return
+      if (matches(e, shortcuts.gitWorkspace)) {
+        e.preventDefault()
+        setSearchOpen(false)
+        setCommandsOpen(false)
+        setSplitPickerOpen(false)
+        navigate('git')
+        return
+      }
 
       // Historial de notas. Se ignora dentro de un campo para no pisar el
       // movimiento del cursor de texto.
@@ -609,6 +636,12 @@ export default function App() {
           onFindRequestHandled={consumeNoteFindRequest}
           onFindOpenChange={setNoteFindOpen}
           onPresentationOpenChange={setPresentationOpen}
+          onOpenGit={(id) => {
+            const pending = window.aether?.git?.setActive?.(id)
+            const target = String(id || '').startsWith('github:') ? 'git/github' : 'git/local'
+            if (pending?.finally) pending.catch(() => {}).finally(() => navigate(target))
+            else navigate(target)
+          }}
           keysActive={!searchOpen && !commandsOpen && !splitPickerOpen && !settingsOpen}
         />
       )
@@ -642,6 +675,15 @@ export default function App() {
         return <Inbox module={activeModule} onOpenNote={(rel) => navigate(`nota/${rel}`)} />
       case 'terminal':
         return <TerminalScreen />
+      case 'git':
+        return (
+          <GitWorkspace
+            module={activeModule}
+            onOpenNote={(rel) => navigate(`nota/${rel}`)}
+            onOpenTerminal={openTerminalAt}
+            initialView={route.sub}
+          />
+        )
       default:
         return (
           <Page>
@@ -748,6 +790,10 @@ export default function App() {
             onAddBookmark={addBookmark}
             onOpenBookmark={openBookmark}
             onDeleteBookmark={removeBookmark}
+            onNavigate={(target) => {
+              navigate(target)
+              setCommandsOpen(false)
+            }}
             onOpenNote={(rel) => {
               navigate(`nota/${rel}`)
               setCommandsOpen(false)
