@@ -389,9 +389,13 @@ function createGitHubWorkspace({
       const data = JSON.parse(output)
       return {
         hash: cleanText(data.sha, 64),
+        shortHash: cleanText(data.sha, 64).slice(0, 7),
+        message: cleanText(data.commit?.message, 20_000),
         subject: cleanText(String(data.commit?.message || '').split('\n')[0], 1000),
         author: cleanText(data.commit?.author?.name || data.author?.login, 200),
+        email: cleanText(data.commit?.author?.email, 300),
         date: cleanText(data.commit?.author?.date, 80),
+        parents: (data.parents || []).map((parent) => cleanText(parent.sha, 64)),
         stats: data.stats || { additions: 0, deletions: 0, total: 0 },
         files: (data.files || []).slice(0, 3000).map((file) => ({
           code: cleanText(file.status, 30),
@@ -420,6 +424,56 @@ function createGitHubWorkspace({
       })
       .join('\n\n')
       .slice(0, MAX_OUTPUT)
+  }
+
+  async function compare(fullName, baseInput, targetInput, file = '', refresh = false) {
+    await requireAuth()
+    const name = validName(fullName)
+    const base = validRef(baseInput)
+    const target = validRef(targetInput)
+    if (base === target) throw new Error('El commit base y el de comparación deben ser distintos.')
+    const key = `compare:${name}:${base}:${target}`
+    if (refresh) responseCache.delete(key)
+    const data = await cached(key, async () => {
+      const output = await runCommand([
+        'api',
+        `repos/${name}/compare/${encodeURIComponent(base)}...${encodeURIComponent(target)}`,
+      ])
+      const raw = JSON.parse(output)
+      return {
+        base,
+        target,
+        status: cleanText(raw.status, 40),
+        aheadBy: Number(raw.ahead_by) || 0,
+        behindBy: Number(raw.behind_by) || 0,
+        totalCommits: Number(raw.total_commits) || 0,
+        mergeBaseHash: cleanText(raw.merge_base_commit?.sha, 64),
+        files: (raw.files || []).slice(0, 3000).map((item) => ({
+          code: cleanText(item.status, 30),
+          file: cleanText(item.filename, 2000),
+          previousFile: cleanText(item.previous_filename, 2000),
+          additions: Number(item.additions) || 0,
+          deletions: Number(item.deletions) || 0,
+          patch: typeof item.patch === 'string' ? item.patch.slice(0, 500_000) : '',
+        })),
+      }
+    })
+    const selected = file ? data.files.filter((item) => item.file === file) : data.files
+    const diffText = selected
+      .map((item) => {
+        const oldPath = item.previousFile || item.file
+        const header = `diff --git a/${oldPath} b/${item.file}\n--- a/${oldPath}\n+++ b/${item.file}`
+        return item.patch
+          ? `${header}\n${item.patch}`
+          : `${header}\nArchivo binario o diff no disponible mediante la API.`
+      })
+      .join('\n\n')
+      .slice(0, MAX_OUTPUT)
+    return {
+      ...data,
+      files: data.files.map(({ patch, ...item }) => item),
+      diff: diffText || 'No hay diferencias disponibles para esta comparación.',
+    }
   }
 
   function setLinks(fullName, addInput = [], removeInput = []) {
@@ -497,6 +551,8 @@ function createGitHubWorkspace({
     branches,
     catalog,
     changes,
+    commit,
+    compare,
     diff,
     history,
     linkedForNote,

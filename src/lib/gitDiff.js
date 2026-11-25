@@ -1,4 +1,6 @@
 const hunkPattern = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
+const MAX_DIFF_CHARS = 3_000_000
+const MAX_DIFF_ROWS = 4_000
 
 function flushChanges(rows, removed, added) {
   const length = Math.max(removed.length, added.length)
@@ -18,6 +20,8 @@ function flushChanges(rows, removed, added) {
 }
 
 export function parseGitDiff(text = '') {
+  const source = String(text)
+  const clipped = source.slice(0, MAX_DIFF_CHARS)
   const files = []
   let file = null
   let oldLine = 0
@@ -27,13 +31,13 @@ export function parseGitDiff(text = '') {
 
   const ensureFile = () => {
     if (!file) {
-      file = { oldPath: '', newPath: '', header: [], rows: [] }
+      file = { oldPath: '', newPath: '', header: [], rows: [], status: 'modified', binary: false }
       files.push(file)
     }
     return file
   }
 
-  for (const line of String(text).split('\n')) {
+  for (const line of clipped.split('\n')) {
     if (line.startsWith('diff --git ')) {
       if (file) flushChanges(file.rows, removed, added)
       const match = line.match(/^diff --git a\/(.+) b\/(.+)$/)
@@ -42,6 +46,8 @@ export function parseGitDiff(text = '') {
         newPath: match?.[2] || '',
         header: [line],
         rows: [],
+        status: 'modified',
+        binary: false,
       }
       files.push(file)
       continue
@@ -59,6 +65,11 @@ export function parseGitDiff(text = '') {
       current.header.push(line)
       if (line.startsWith('--- ')) current.oldPath = line.slice(4).replace(/^a\//, '')
       if (line.startsWith('+++ ')) current.newPath = line.slice(4).replace(/^b\//, '')
+      if (line.startsWith('new file mode ')) current.status = 'added'
+      if (line.startsWith('deleted file mode ')) current.status = 'deleted'
+      if (line.startsWith('rename from ')) current.status = 'renamed'
+      if (line.startsWith('rename to ')) current.status = 'renamed'
+      if (/^(Binary files|Archivo binario)/.test(line)) current.binary = true
       continue
     }
     if (line.startsWith('-') && !line.startsWith('---')) {
@@ -89,7 +100,20 @@ export function parseGitDiff(text = '') {
     }
   }
   if (file) flushChanges(file.rows, removed, added)
-  return files.filter((item) => item.header.some(Boolean) || item.rows.length)
+  const result = []
+  let remaining = MAX_DIFF_ROWS
+  let truncated = source.length > MAX_DIFF_CHARS
+  for (const item of files.filter((entry) => entry.header.some(Boolean) || entry.rows.length)) {
+    if (remaining <= 0) {
+      truncated = true
+      break
+    }
+    if (item.rows.length > remaining) truncated = true
+    result.push({ ...item, rows: item.rows.slice(0, remaining) })
+    remaining -= Math.min(item.rows.length, remaining)
+  }
+  result.truncated = truncated
+  return result
 }
 
 export function unifiedRows(files = []) {

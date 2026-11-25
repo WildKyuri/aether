@@ -12,23 +12,35 @@ const tone = {
   file: 'bg-accent/[0.07] text-accent/75',
 }
 
+const fileStatus = {
+  added: 'Añadido',
+  deleted: 'Eliminado',
+  renamed: 'Renombrado',
+  modified: 'Modificado',
+}
+
 function LineNumber({ value }) {
   return <span className="select-none border-r border-white/[0.06] px-2 text-right text-white/22">{value ?? ''}</span>
 }
 
-export default function GitDiffViewer({ text }) {
+export default function GitDiffViewer({
+  text,
+  emptyText = 'No hay diferencias para mostrar.',
+  context = '',
+}) {
   const [mode, setMode] = useState('split')
   const files = useMemo(() => parseGitDiff(text), [text])
   const unified = useMemo(() => unifiedRows(files), [files])
 
   if (!text) {
-    return <div className="grid min-h-[360px] place-items-center text-[11px] text-white/35">Elige un archivo o commit para consultar su diff.</div>
+    return <div className="grid min-h-[360px] place-items-center px-6 text-center text-[11px] text-white/35">{emptyText}</div>
   }
 
   const parsed = files.some((file) => file.rows.length)
   return (
     <div className="min-h-full">
-      <div className="sticky top-0 z-10 flex justify-end gap-1 border-b border-white/8 bg-[#11151a]/95 p-1.5 backdrop-blur">
+      <div className="sticky top-0 z-10 flex items-center justify-end gap-1 border-b border-white/8 bg-[#11151a]/95 p-1.5 backdrop-blur">
+        {context && <span className="mr-auto truncate px-2 font-mono text-[8.5px] text-white/35">{context}</span>}
         <button type="button" onClick={() => setMode('split')} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[9.5px] ${mode === 'split' ? 'bg-white/10 text-white' : 'text-white/40 hover:text-white/70'}`}>
           <Columns2 size={11} /> Lado a lado
         </button>
@@ -36,6 +48,11 @@ export default function GitDiffViewer({ text }) {
           <Rows3 size={11} /> Unificado
         </button>
       </div>
+      {files.truncated && (
+        <div className="border-b border-amber-300/10 bg-amber-300/[0.06] px-3 py-2 text-[9px] text-amber-100/65">
+          Vista limitada a 3 MB y 4.000 filas para mantener fluida la interfaz. Selecciona un archivo para consultar su diff individual.
+        </div>
+      )}
       {!parsed ? (
         <pre className="whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-relaxed text-white/60" style={{ userSelect: 'text' }}>{text}</pre>
       ) : mode === 'unified' ? (
@@ -53,7 +70,10 @@ export default function GitDiffViewer({ text }) {
           {files.map((file, fileIndex) => (
             <div key={`${file.newPath}-${fileIndex}`}>
               <div className="sticky top-[43px] z-[5] border-y border-white/8 bg-[#151a20] px-3 py-1.5 text-[9.5px] text-accent/70">
-                {file.oldPath || '/dev/null'} → {file.newPath || '/dev/null'}
+                <span>{file.oldPath || '/dev/null'} → {file.newPath || '/dev/null'}</span>
+                <span className="ml-2 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[8px] text-white/40">
+                  {file.binary ? 'Binario' : fileStatus[file.status] || 'Modificado'}
+                </span>
               </div>
               {file.rows.map((row, index) =>
                 row.type === 'hunk' || row.type === 'meta' ? (

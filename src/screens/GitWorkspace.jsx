@@ -58,6 +58,161 @@ function ActionButton({ children, onClick, disabled, primary = false, title }) {
   )
 }
 
+const statusInfo = (code = '') => {
+  const value = String(code).toLowerCase()
+  if (value === '??' || value.includes('untracked')) {
+    return { label: 'Sin seguimiento', className: 'text-sky-200/70' }
+  }
+  if (value.startsWith('r') || value.includes('renamed')) {
+    return { label: 'Renombrado', className: 'text-violet-200/70' }
+  }
+  if (value.includes('a') || value.includes('added')) {
+    return { label: 'Añadido', className: 'text-emerald-200/70' }
+  }
+  if (value.includes('d') || value.includes('removed') || value.includes('deleted')) {
+    return { label: 'Eliminado', className: 'text-red-200/70' }
+  }
+  if (value.includes('binary')) {
+    return { label: 'Binario', className: 'text-amber-200/70' }
+  }
+  return { label: 'Modificado', className: 'text-amber-200/70' }
+}
+
+function FileStatus({ file }) {
+  const info = statusInfo(file.code)
+  return (
+    <span className={`w-[74px] shrink-0 truncate text-[8px] font-semibold uppercase ${info.className}`}>
+      {info.label}
+    </span>
+  )
+}
+
+function CompareControls({
+  commits,
+  base,
+  target,
+  onBase,
+  onTarget,
+  onCompare,
+  busy,
+}) {
+  const options = commits || []
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-white/8 bg-black/10 px-3 py-2">
+      <span className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.14em] text-white/30">
+        <GitCompareArrows size={11} /> Comparar
+      </span>
+      <select
+        value={base}
+        onChange={(event) => onBase(event.target.value)}
+        className="min-w-[180px] flex-1 rounded-lg border border-violet-300/15 bg-[#13161b] px-2 py-1.5 text-[9.5px] text-white/65 outline-none"
+        title="Commit base"
+      >
+        <option value="">Elegir commit base…</option>
+        {options.map((commit) => (
+          <option key={`base-${commit.hash}`} value={commit.hash}>
+            {commit.shortHash} · {commit.subject}
+          </option>
+        ))}
+      </select>
+      <span className="text-[10px] text-white/25">→</span>
+      <select
+        value={target}
+        onChange={(event) => onTarget(event.target.value)}
+        className="min-w-[180px] flex-1 rounded-lg border border-accent/15 bg-[#13161b] px-2 py-1.5 text-[9.5px] text-white/65 outline-none"
+        title="Commit de comparación"
+      >
+        <option value="">Elegir comparación…</option>
+        {options.map((commit) => (
+          <option key={`target-${commit.hash}`} value={commit.hash}>
+            {commit.shortHash} · {commit.subject}
+          </option>
+        ))}
+      </select>
+      <ActionButton
+        onClick={onCompare}
+        disabled={busy || !base || !target || base === target}
+        primary
+      >
+        {busy ? <LoaderCircle size={11} className="animate-spin" /> : <GitCompareArrows size={11} />}
+        Comparar
+      </ActionButton>
+    </div>
+  )
+}
+
+function ChangeHeader({
+  mode,
+  commit,
+  comparison,
+  onCurrent,
+  onDocumentation,
+}) {
+  const title =
+    mode === 'compare'
+      ? 'Comparación entre commits'
+      : mode === 'commit'
+        ? 'Cambios del commit'
+        : 'Cambios actuales'
+  return (
+    <div className="border-b border-white/8 px-3 py-2.5">
+      <div className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-[8px] font-bold uppercase tracking-[0.15em] text-white/28">
+            {title}
+          </span>
+          {mode === 'compare' ? (
+            <>
+              <span className="mt-1 block truncate font-mono text-[9.5px] text-white/65">
+                {comparison.base.slice(0, 8)} → {comparison.target.slice(0, 8)}
+              </span>
+              {(comparison.status || comparison.totalCommits) && (
+                <span className="mt-0.5 block text-[8.5px] text-white/30">
+                  {comparison.totalCommits || 0} commit(s) · {comparison.status || 'comparación directa'}
+                </span>
+              )}
+            </>
+          ) : commit ? (
+            <>
+              <strong className="mt-1 block truncate text-[10.5px] font-semibold text-white/70">
+                {commit.subject || commit.hash.slice(0, 8)}
+              </strong>
+              <span className="mt-0.5 block truncate text-[8.5px] text-white/30">
+                {commit.hash.slice(0, 8)} · {commit.author} · {dateText(commit.date)}
+              </span>
+            </>
+          ) : (
+            <span className="mt-1 block text-[9px] text-white/35">Working tree del repositorio local</span>
+          )}
+        </span>
+        <span className="flex shrink-0 gap-2">
+          {mode !== 'working' && onCurrent && (
+            <button type="button" onClick={onCurrent} className="text-[9px] text-accent/70 hover:text-accent">
+              Ver actuales
+            </button>
+          )}
+          <button type="button" onClick={onDocumentation} className="text-[9px] text-sky-200/55 hover:text-sky-100/80">
+            Documentación
+          </button>
+        </span>
+      </div>
+      {commit?.message && commit.message !== commit.subject && (
+        <p className="mt-2 max-h-24 overflow-y-auto whitespace-pre-wrap border-t border-white/[0.06] pt-2 text-[9px] leading-relaxed text-white/42">
+          {commit.message}
+        </p>
+      )}
+      {commit && (
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[8px] text-white/28">
+          {!!commit.refs && <span>refs: {commit.refs}</span>}
+          {!!commit.parents?.length && <span>padres: {commit.parents.map((hash) => hash.slice(0, 8)).join(', ')}</span>}
+          {!commit.parents?.length && <span>commit raíz</span>}
+          {!!commit.email && <span>{commit.email}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DocumentationPicker({
   linkedNotes,
   linkedFolders,

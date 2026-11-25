@@ -65,6 +65,9 @@ contextBridge.exposeInMainWorld('aether', {
     history: (id, limit, options) => ipcRenderer.invoke('git:history', id, limit, options),
     branches: (id) => ipcRenderer.invoke('git:branches', id),
     changes: (id, commit) => ipcRenderer.invoke('git:changes', id, commit),
+    commit: (id, commit) => ipcRenderer.invoke('git:commit', id, commit),
+    compare: (id, base, target, file) =>
+      ipcRenderer.invoke('git:compare', id, base, target, file),
     diff: (id, options) => ipcRenderer.invoke('git:diff', id, options),
     linksForNote: (rel) => ipcRenderer.invoke('git:links-for-note', rel),
     setLink: (id, rel, linked) => ipcRenderer.invoke('git:set-link', id, rel, linked),
@@ -84,6 +87,10 @@ contextBridge.exposeInMainWorld('aether', {
     tags: (fullName, refresh) => ipcRenderer.invoke('github:tags', fullName, refresh),
     changes: (fullName, commit, refresh) =>
       ipcRenderer.invoke('github:changes', fullName, commit, refresh),
+    commit: (fullName, commit, refresh) =>
+      ipcRenderer.invoke('github:commit', fullName, commit, refresh),
+    compare: (fullName, base, target, file, refresh) =>
+      ipcRenderer.invoke('github:compare', fullName, base, target, file, refresh),
     diff: (fullName, commit, file, refresh) =>
       ipcRenderer.invoke('github:diff', fullName, commit, file, refresh),
     setLink: (fullName, rel, linked) =>

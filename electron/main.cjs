@@ -638,6 +638,17 @@ function registerIpc() {
   ipcMain.handle('git:changes', (_e, id, commit) =>
     gitWorkspace.changes(String(id || ''), String(commit || '')),
   )
+  ipcMain.handle('git:commit', (_e, id, commit) =>
+    gitWorkspace.commit(String(id || ''), String(commit || '')),
+  )
+  ipcMain.handle('git:compare', (_e, id, base, target, file) =>
+    gitWorkspace.compare(
+      String(id || ''),
+      String(base || ''),
+      String(target || ''),
+      String(file || ''),
+    ),
+  )
   ipcMain.handle('git:diff', (_e, id, options) =>
     gitWorkspace.diff(String(id || ''), options || {}),
   )
@@ -734,6 +745,18 @@ function registerIpc() {
   )
   ipcMain.handle('github:changes', (_e, fullName, commit, refresh) =>
     githubWorkspace.changes(String(fullName || ''), String(commit || ''), !!refresh),
+  )
+  ipcMain.handle('github:commit', (_e, fullName, commit, refresh) =>
+    githubWorkspace.commit(String(fullName || ''), String(commit || ''), !!refresh),
+  )
+  ipcMain.handle('github:compare', (_e, fullName, base, target, file, refresh) =>
+    githubWorkspace.compare(
+      String(fullName || ''),
+      String(base || ''),
+      String(target || ''),
+      String(file || ''),
+      !!refresh,
+    ),
   )
   ipcMain.handle('github:diff', (_e, fullName, commit, file, refresh) =>
     githubWorkspace.diff(

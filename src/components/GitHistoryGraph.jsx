@@ -55,6 +55,8 @@ export default function GitHistoryGraph({
   commits,
   busy,
   selectedHash,
+  baseHash = '',
+  compareHash = '',
   onSelect,
   hasMore,
   onLoadMore,
@@ -77,7 +79,11 @@ export default function GitHistoryGraph({
           type="button"
           onClick={() => onSelect(row)}
           className={`flex min-h-[54px] w-full items-stretch border-b border-white/[0.055] px-3 text-left transition-colors ${
-            selectedHash === row.hash ? 'bg-accent/[0.08]' : 'hover:bg-white/[0.045]'
+            selectedHash === row.hash || compareHash === row.hash
+              ? 'bg-accent/[0.10]'
+              : baseHash === row.hash
+                ? 'bg-violet-300/[0.07]'
+                : 'hover:bg-white/[0.045]'
           }`}
         >
           <GraphCell row={row} />
@@ -90,6 +96,16 @@ export default function GitHistoryGraph({
               </span>
               <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="truncate text-[9.5px] text-white/35">{row.author}</span>
+                {baseHash === row.hash && (
+                  <span className="rounded-md border border-violet-300/20 bg-violet-300/[0.08] px-1.5 py-0.5 text-[8px] text-violet-100/65">
+                    Base
+                  </span>
+                )}
+                {compareHash === row.hash && (
+                  <span className="rounded-md border border-accent/20 bg-accent/[0.08] px-1.5 py-0.5 text-[8px] text-accent/75">
+                    Comparación
+                  </span>
+                )}
                 {row.refsList.map((ref) => (
                   <span
                     key={`${row.hash}-${ref.label}`}

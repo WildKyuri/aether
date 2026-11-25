@@ -20,12 +20,49 @@ const IGNORED_DIRS = new Set([
   '__pycache__',
 ])
 const remoteCache = new Map()
+const COMMIT_PATTERN = /^[0-9a-f]{4,64}$/i
 
 const cleanText = (value, max = 400) =>
   String(value ?? '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
     .trim()
     .slice(0, max)
+
+const validCommit = (value, label = 'commit') => {
+  const commit = String(value || '')
+  if (!COMMIT_PATTERN.test(commit)) throw new Error(`El ${label} no es válido.`)
+  return commit
+}
+
+const parseNameStatus = (output) =>
+  String(output)
+    .split('\n')
+    .filter(Boolean)
+    .slice(0, 3000)
+    .map((line) => {
+      const [code, ...parts] = line.split('\t')
+      return {
+        code,
+        file: parts.at(-1) || '',
+        previousFile: parts.length > 1 ? parts[0] : '',
+      }
+    })
+
+function addedFileDiff(repoPath, rel) {
+  const absolute = path.resolve(repoPath, rel)
+  if (!inside(repoPath, absolute) || !fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+    return ''
+  }
+  const file = rel.replaceAll('\\', '/')
+  const buffer = fs.readFileSync(absolute).subarray(0, 500_000)
+  const header = `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}`
+  if (buffer.includes(0)) return `${header}\nBinary files /dev/null and b/${file} differ`
+  const content = buffer.toString('utf8')
+  const lines = content.split('\n')
+  if (lines.at(-1) === '') lines.pop()
+  if (!lines.length) return `${header}\n@@ -0,0 +0,0 @@`
+  return `${header}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}`
+}
 
 function realDirectory(input) {
   if (typeof input !== 'string' || !input.trim()) throw new Error('La ruta no es válida.')
@@ -471,7 +508,7 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
 
   async function changes(id, commit = '') {
     const { repo } = findRepo(id)
-    if (commit && !/^[0-9a-f]{4,64}$/i.test(commit)) throw new Error('El commit no es válido.')
+    if (commit) validCommit(commit)
     if (!commit) return (await status(id)).files
     const output = await git(repo.path, [
       'show',
@@ -481,19 +518,62 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
       '-M',
       commit,
     ])
-    return output
-      .split('\n')
-      .filter(Boolean)
-      .slice(0, 2000)
-      .map((line) => {
-        const [code, ...parts] = line.split('\t')
-        return { code, file: parts.at(-1) || '', previousFile: parts.length > 1 ? parts[0] : '' }
-      })
+    return parseNameStatus(output)
+  }
+
+  async function commit(id, hashInput) {
+    const { repo } = findRepo(id)
+    const hash = validCommit(hashInput)
+    const output = await git(repo.path, [
+      'show',
+      '-s',
+      '--date=iso-strict',
+      '--decorate=short',
+      '--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%aI%x1f%D%x1f%B',
+      hash,
+    ])
+    const [fullHash, shortHash, parents, author, email, date, refs, ...messageParts] =
+      output.split('\x1f')
+    const message = messageParts.join('\x1f').trim()
+    return {
+      hash: fullHash,
+      shortHash,
+      parents: (parents || '').split(' ').filter(Boolean),
+      author,
+      email,
+      date,
+      refs: refs || '',
+      subject: message.split('\n')[0] || '',
+      message,
+    }
+  }
+
+  async function compare(id, baseInput, targetInput, file = '') {
+    const { repo } = findRepo(id)
+    const base = validCommit(baseInput, 'commit base')
+    const target = validCommit(targetInput, 'commit de comparación')
+    if (base === target) throw new Error('El commit base y el de comparación deben ser distintos.')
+    const rel = String(file || '').replaceAll('\\', '/')
+    if (rel && (path.posix.isAbsolute(rel) || rel.split('/').includes('..'))) {
+      throw new Error('La ruta del archivo no es válida.')
+    }
+    const diffArgs = ['diff', '--no-ext-diff', '--unified=3', '-M', base, target]
+    if (rel) diffArgs.push('--', rel)
+    const [nameStatus, diffText] = await Promise.all([
+      git(repo.path, ['diff', '--name-status', '-M', base, target]),
+      git(repo.path, diffArgs, { timeout: 20_000 }),
+    ])
+    return {
+      base,
+      target,
+      files: parseNameStatus(nameStatus),
+      diff: diffText.slice(0, MAX_OUTPUT),
+    }
   }
 
   async function diff(id, { commit = '', file = '' } = {}) {
     const { repo } = findRepo(id)
-    if (commit && !/^[0-9a-f]{4,64}$/i.test(commit)) throw new Error('El commit no es válido.')
+    if (commit) validCommit(commit)
     const rel = String(file || '').replaceAll('\\', '/')
     if (rel && (path.posix.isAbsolute(rel) || rel.split('/').includes('..'))) {
       throw new Error('La ruta del archivo no es válida.')
@@ -506,20 +586,15 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
     try {
       output = await git(repo.path, args, { timeout: 18000 })
     } catch (error) {
-      if (commit || !rel) throw error
-      // Sin HEAD (repositorio nuevo) el archivo se muestra como contenido añadido.
+      if (commit) throw error
+      // Un repositorio sin HEAD puede contener únicamente archivos sin seguimiento.
     }
-    if (!output && !commit && rel) {
-      const absolute = path.resolve(repo.path, rel)
-      if (inside(repo.path, absolute) && fs.existsSync(absolute) && fs.statSync(absolute).isFile()) {
-        const buffer = fs.readFileSync(absolute).subarray(0, 300000)
-        if (buffer.includes(0)) return 'Archivo binario; no hay vista previa de texto.'
-        const content = buffer.toString('utf8')
-        return content
-          .split('\n')
-          .map((line) => `+${line}`)
-          .join('\n')
-      }
+    if (!commit) {
+      const current = await status(id)
+      const untracked = current.files.filter((item) => item.code === '??')
+      const requested = rel ? untracked.filter((item) => item.file === rel) : untracked
+      const additions = requested.map((item) => addedFileDiff(repo.path, item.file)).filter(Boolean)
+      if (additions.length) output = [output.trimEnd(), ...additions].filter(Boolean).join('\n\n')
     }
     return output.slice(0, MAX_OUTPUT)
   }
@@ -575,6 +650,8 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
     branches,
     catalog,
     changes,
+    commit,
+    compare,
     diff,
     history,
     linkedForNote,
