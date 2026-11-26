@@ -128,6 +128,7 @@ export const modules = [
     title: 'Git Workspace',
     icon: FolderGit2,
     screen: 'git',
+    cover: 'Github',
     coverPos: '50% 55%',
     palette: ['#0b1416', '#1d5960', '#55a9a8'],
     crumb: ['Git Workspace'],

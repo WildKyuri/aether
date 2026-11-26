@@ -48,18 +48,48 @@ const parseNameStatus = (output) =>
       }
     })
 
+const parsePorcelainStatus = (output) => {
+  const entries = String(output).split('\0')
+  const files = []
+  for (let index = 0; index < entries.length && files.length < 2000; index += 1) {
+    const entry = entries[index]
+    if (!entry) continue
+    const code = entry.slice(0, 2)
+    const file = entry.slice(3)
+    const renamed = code.includes('R') || code.includes('C')
+    const previousFile = renamed ? entries[index + 1] || '' : ''
+    if (renamed) index += 1
+    files.push({
+      code,
+      file,
+      previousFile,
+      staged: code[0] !== ' ' && code[0] !== '?',
+      unstaged: code[1] !== ' ',
+    })
+  }
+  return files
+}
+
 function addedFileDiff(repoPath, rel) {
   const absolute = path.resolve(repoPath, rel)
   if (!inside(repoPath, absolute)) return ''
+  let size = 0
   try {
     // No se siguen enlaces simbólicos: podrían apuntar fuera del repositorio.
     const stat = fs.lstatSync(absolute)
     if (!stat.isFile()) return ''
+    size = stat.size
   } catch {
     return ''
   }
   const file = rel.replaceAll('\\', '/')
-  const buffer = fs.readFileSync(absolute).subarray(0, 500_000)
+  const buffer = Buffer.allocUnsafe(Math.min(500_000, size))
+  const descriptor = fs.openSync(absolute, 'r')
+  try {
+    fs.readSync(descriptor, buffer, 0, buffer.length, 0)
+  } finally {
+    fs.closeSync(descriptor)
+  }
   const header = `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}`
   if (buffer.includes(0)) return `${header}\nBinary files /dev/null and b/${file} differ`
   const content = buffer.toString('utf8')
@@ -368,7 +398,7 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
     const { repo } = findRepo(id)
     const [branchRaw, statusRaw, worktreesRaw] = await Promise.all([
       git(repo.path, ['branch', '--show-current']),
-      git(repo.path, ['status', '--porcelain=v1', '--untracked-files=all']),
+      git(repo.path, ['status', '--porcelain=v1', '-z', '--untracked-files=all']),
       git(repo.path, ['worktree', 'list', '--porcelain']),
     ])
     let commitRaw = ''
@@ -382,23 +412,7 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
     } catch {
       // Un repositorio sin commits sigue siendo válido.
     }
-    const files = statusRaw
-      .split('\n')
-      .filter(Boolean)
-      .slice(0, 2000)
-      .map((entry) => {
-        const code = entry.slice(0, 2)
-        const rawFile = entry.slice(3).replace(/^"(.*)"$/, '$1')
-        const renamed = rawFile.includes(' -> ') ? rawFile.split(' -> ') : []
-        const file = renamed.length ? renamed.at(-1) : rawFile
-        return {
-          code,
-          file,
-          previousFile: renamed.length ? renamed[0] : '',
-          staged: code[0] !== ' ' && code[0] !== '?',
-          unstaged: code[1] !== ' ',
-        }
-      })
+    const files = parsePorcelainStatus(statusRaw)
     const [hash = '', shortHash = '', author = '', date = '', subject = ''] = commitRaw.trim().split('\x1f')
     const allowed = hydrated()
     const worktrees = worktreesRaw

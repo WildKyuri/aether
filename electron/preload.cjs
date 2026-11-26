@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('aether', {
   },
   github: {
     authStatus: (force) => ipcRenderer.invoke('github:auth-status', force),
+    loginWeb: () => ipcRenderer.invoke('github:login-web'),
     catalog: () => ipcRenderer.invoke('github:catalog'),
     refresh: () => ipcRenderer.invoke('github:refresh'),
     branches: (fullName, refresh) => ipcRenderer.invoke('github:branches', fullName, refresh),

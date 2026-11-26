@@ -1989,6 +1989,19 @@ function GitHubWorkspace({
     }
   }
 
+  const startGitHubLogin = async () => {
+    setBusy('auth-login')
+    setError('')
+    try {
+      await api.loginWeb()
+      await onRefresh(true)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo completar el inicio de sesión con GitHub CLI.')
+    } finally {
+      setBusy('')
+    }
+  }
+
   const filteredHistory = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('es')
     if (!needle) return history
@@ -2024,6 +2037,16 @@ function GitHubWorkspace({
         actions={
           <>
             {navigation}
+            {!auth.authenticated && auth.installed && (
+              <ActionButton onClick={startGitHubLogin} disabled={!!busy} primary>
+                {busy === 'auth-login' ? (
+                  <LoaderCircle size={12} className="animate-spin" />
+                ) : (
+                  <Github size={12} />
+                )}
+                Iniciar sesión
+              </ActionButton>
+            )}
             <ActionButton onClick={() => onRefresh(true)} disabled={!!busy}>
               <RefreshCw size={12} className={busy === 'catalog' ? 'animate-spin' : ''} />
               Actualizar GitHub
@@ -2046,8 +2069,22 @@ function GitHubWorkspace({
               {auth.installed ? 'GitHub CLI no está conectado' : 'GitHub CLI no está instalado'}
             </h2>
             <p className="mt-2 text-[11px] leading-relaxed text-white/45">
-              Aether no instala paquetes ni modifica la autenticación. Ejecuta estas instrucciones en una terminal y después pulsa Actualizar GitHub.
+              {auth.installed
+                ? 'Aether ejecutará el flujo web oficial de GitHub CLI y copiará el código temporal al portapapeles. gh administra la credencial —preferentemente en el llavero del sistema— y Aether nunca recibe el token.'
+                : 'Aether no instala paquetes. Instala GitHub CLI y después vuelve a esta pantalla.'}
             </p>
+            {auth.installed && (
+              <div className="mt-4 flex justify-center">
+                <ActionButton onClick={startGitHubLogin} disabled={!!busy} primary>
+                  {busy === 'auth-login' ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : (
+                    <ArrowUpRight size={12} />
+                  )}
+                  {busy === 'auth-login' ? 'Esperando al navegador…' : 'Abrir inicio de sesión'}
+                </ActionButton>
+              </div>
+            )}
             <div className="mt-4 space-y-2 text-left">
               {authInstructions.map((instruction) => (
                 <code key={instruction} className="block rounded-lg bg-black/30 px-3 py-2 text-[10.5px] text-accent/75">

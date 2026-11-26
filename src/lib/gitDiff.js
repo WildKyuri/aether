@@ -40,6 +40,8 @@ export function parseGitDiff(text = '') {
   for (const line of clipped.split('\n')) {
     if (line.startsWith('diff --git ')) {
       if (file) flushChanges(file.rows, removed, added)
+      oldLine = 0
+      newLine = 0
       const match = line.match(/^diff --git a\/(.+) b\/(.+)$/)
       file = {
         oldPath: match?.[1] || '',

@@ -148,6 +148,7 @@ function createGitHubWorkspace({
 }) {
   let authCache = null
   let authCheckedAt = 0
+  let loginPromise = null
   const responseCache = new Map()
 
   const readState = () => {
@@ -254,6 +255,49 @@ function createGitHubWorkspace({
     if (!auth.installed) throw new Error('GitHub CLI no está instalado. Ejecuta: sudo pacman -S github-cli')
     if (!auth.authenticated) throw new Error('GitHub CLI no está autenticado. Ejecuta: gh auth login')
     return auth
+  }
+
+  async function loginWeb() {
+    if (loginPromise) return loginPromise
+    loginPromise = (async () => {
+      let protocol = 'https'
+      try {
+        const configured = cleanText(
+          await runCommand(['config', 'get', 'git_protocol', '--host', 'github.com']),
+          20,
+        )
+        if (configured === 'ssh' || configured === 'https') protocol = configured
+      } catch {
+        // La primera conexión usa HTTPS; no crea ni sube claves SSH.
+      }
+      await runCommand(
+        [
+          'auth',
+          'login',
+          '--hostname',
+          'github.com',
+          '--git-protocol',
+          protocol,
+          '--skip-ssh-key',
+          '--web',
+          '--clipboard',
+        ],
+        { timeout: 15 * 60_000 },
+      )
+      authCache = null
+      authCheckedAt = 0
+      const auth = await authStatus(true)
+      if (!auth.authenticated) {
+        throw new Error('GitHub CLI terminó el inicio de sesión, pero la cuenta no quedó conectada.')
+      }
+      responseCache.clear()
+      return auth
+    })()
+    try {
+      return await loginPromise
+    } finally {
+      loginPromise = null
+    }
   }
 
   async function refreshRepositories() {
@@ -617,6 +661,7 @@ function createGitHubWorkspace({
     diff,
     history,
     linkedForNote,
+    loginWeb,
     refreshRepositories,
     remoteName,
     setActive,
