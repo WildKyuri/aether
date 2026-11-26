@@ -66,8 +66,8 @@ contextBridge.exposeInMainWorld('aether', {
     branches: (id) => ipcRenderer.invoke('git:branches', id),
     changes: (id, commit) => ipcRenderer.invoke('git:changes', id, commit),
     commit: (id, commit) => ipcRenderer.invoke('git:commit', id, commit),
-    compare: (id, base, target, file) =>
-      ipcRenderer.invoke('git:compare', id, base, target, file),
+    compare: (id, base, target, file, previousFile) =>
+      ipcRenderer.invoke('git:compare', id, base, target, file, previousFile),
     diff: (id, options) => ipcRenderer.invoke('git:diff', id, options),
     linksForNote: (rel) => ipcRenderer.invoke('git:links-for-note', rel),
     setLink: (id, rel, linked) => ipcRenderer.invoke('git:set-link', id, rel, linked),

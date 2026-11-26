@@ -119,7 +119,16 @@ export function parseGitDiff(text = '') {
 export function unifiedRows(files = []) {
   const rows = []
   for (const file of files) {
-    rows.push({ type: 'file', oldLine: null, newLine: null, text: file.newPath || file.oldPath || 'Diff' })
+    rows.push({
+      type: 'file',
+      oldLine: null,
+      newLine: null,
+      text: file.newPath || file.oldPath || 'Diff',
+      path: file.newPath || file.oldPath || '',
+      oldPath: file.oldPath || '',
+      status: file.status,
+      binary: file.binary,
+    })
     for (const row of file.rows) {
       if (row.type === 'hunk' || row.type === 'meta') {
         rows.push({ ...row, text: row.newText })

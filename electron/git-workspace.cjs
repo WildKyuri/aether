@@ -50,7 +50,12 @@ const parseNameStatus = (output) =>
 
 function addedFileDiff(repoPath, rel) {
   const absolute = path.resolve(repoPath, rel)
-  if (!inside(repoPath, absolute) || !fs.existsSync(absolute) || !fs.statSync(absolute).isFile()) {
+  if (!inside(repoPath, absolute)) return ''
+  try {
+    // No se siguen enlaces simbólicos: podrían apuntar fuera del repositorio.
+    const stat = fs.lstatSync(absolute)
+    if (!stat.isFile()) return ''
+  } catch {
     return ''
   }
   const file = rel.replaceAll('\\', '/')
@@ -384,8 +389,15 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
       .map((entry) => {
         const code = entry.slice(0, 2)
         const rawFile = entry.slice(3).replace(/^"(.*)"$/, '$1')
-        const file = rawFile.includes(' -> ') ? rawFile.split(' -> ').at(-1) : rawFile
-        return { code, file, staged: code[0] !== ' ' && code[0] !== '?', unstaged: code[1] !== ' ' }
+        const renamed = rawFile.includes(' -> ') ? rawFile.split(' -> ') : []
+        const file = renamed.length ? renamed.at(-1) : rawFile
+        return {
+          code,
+          file,
+          previousFile: renamed.length ? renamed[0] : '',
+          staged: code[0] !== ' ' && code[0] !== '?',
+          unstaged: code[1] !== ' ',
+        }
       })
     const [hash = '', shortHash = '', author = '', date = '', subject = ''] = commitRaw.trim().split('\x1f')
     const allowed = hydrated()
@@ -548,40 +560,61 @@ function createGitWorkspace({ readConfig, writeConfig, validateNote, validateFol
     }
   }
 
-  async function compare(id, baseInput, targetInput, file = '') {
+  async function compare(id, baseInput, targetInput, file = '', previousFile = '') {
     const { repo } = findRepo(id)
     const base = validCommit(baseInput, 'commit base')
     const target = validCommit(targetInput, 'commit de comparación')
     if (base === target) throw new Error('El commit base y el de comparación deben ser distintos.')
     const rel = String(file || '').replaceAll('\\', '/')
+    const previousRel = String(previousFile || '').replaceAll('\\', '/')
     if (rel && (path.posix.isAbsolute(rel) || rel.split('/').includes('..'))) {
       throw new Error('La ruta del archivo no es válida.')
     }
+    if (previousRel && (path.posix.isAbsolute(previousRel) || previousRel.split('/').includes('..'))) {
+      throw new Error('La ruta del archivo anterior no es válida.')
+    }
     const diffArgs = ['diff', '--no-ext-diff', '--unified=3', '-M', base, target]
     if (rel) diffArgs.push('--', rel)
-    const [nameStatus, diffText] = await Promise.all([
+    if (previousRel && previousRel !== rel) diffArgs.push(previousRel)
+    const [nameStatus, diffText, counts, mergeBase] = await Promise.all([
       git(repo.path, ['diff', '--name-status', '-M', base, target]),
       git(repo.path, diffArgs, { timeout: 20_000 }),
+      git(repo.path, ['rev-list', '--left-right', '--count', `${base}...${target}`]).catch(() => ''),
+      git(repo.path, ['merge-base', base, target]).catch(() => ''),
     ])
+    const [behindBy = 0, aheadBy = 0] = String(counts)
+      .trim()
+      .split(/\s+/)
+      .map((value) => Number(value) || 0)
     return {
       base,
       target,
+      status: aheadBy && behindBy ? 'divergentes' : behindBy ? 'detrás' : 'adelante',
+      aheadBy,
+      behindBy,
+      totalCommits: aheadBy + behindBy,
+      mergeBaseHash: cleanText(mergeBase, 64),
       files: parseNameStatus(nameStatus),
       diff: diffText.slice(0, MAX_OUTPUT),
     }
   }
 
-  async function diff(id, { commit = '', file = '' } = {}) {
+  async function diff(id, { commit = '', file = '', previousFile = '' } = {}) {
     const { repo } = findRepo(id)
     if (commit) validCommit(commit)
     const rel = String(file || '').replaceAll('\\', '/')
+    const previousRel = String(previousFile || '').replaceAll('\\', '/')
     if (rel && (path.posix.isAbsolute(rel) || rel.split('/').includes('..'))) {
       throw new Error('La ruta del archivo no es válida.')
     }
+    if (previousRel && (path.posix.isAbsolute(previousRel) || previousRel.split('/').includes('..'))) {
+      throw new Error('La ruta del archivo anterior no es válida.')
+    }
     const args = commit
-      ? ['show', '--format=', '--no-ext-diff', '--unified=3', '--first-parent', commit]
-      : ['diff', 'HEAD', '--no-ext-diff', '--unified=3']
+      ? ['show', '--format=', '--no-ext-diff', '--unified=3', '--first-parent', '-M', commit]
+      : ['diff', 'HEAD', '--no-ext-diff', '--unified=3', '-M']
     if (rel) args.push('--', rel)
+    if (previousRel && previousRel !== rel) args.push(previousRel)
     let output = ''
     try {
       output = await git(repo.path, args, { timeout: 18000 })

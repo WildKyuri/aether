@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -30,6 +30,10 @@ const TABS = [
   { id: 'changes', label: 'Cambios', icon: GitCompareArrows },
 ]
 
+// La pantalla se desmonta al abrir una nota vinculada. Esta memoria de módulo
+// conserva la pestaña, el commit y la comparación al volver.
+const workspaceMemory = new Map()
+
 const dateText = (value) => {
   if (!value) return 'Sin fecha'
   const date = new Date(value)
@@ -59,18 +63,21 @@ function ActionButton({ children, onClick, disabled, primary = false, title }) {
 }
 
 const statusInfo = (code = '') => {
-  const value = String(code).toLowerCase()
-  if (value === '??' || value.includes('untracked')) {
+  const value = String(code).toLowerCase().trim()
+  if (!value || value === '??' || value.includes('untracked')) {
     return { label: 'Sin seguimiento', className: 'text-sky-200/70' }
   }
-  if (value.startsWith('r') || value.includes('renamed')) {
-    return { label: 'Renombrado', className: 'text-violet-200/70' }
+  if (value === 'removed' || value === 'deleted' || /^d/.test(value)) {
+    return { label: 'Eliminado', className: 'text-red-200/70' }
   }
-  if (value.includes('a') || value.includes('added')) {
+  if (value === 'added' || /^a/.test(value)) {
     return { label: 'Añadido', className: 'text-emerald-200/70' }
   }
-  if (value.includes('d') || value.includes('removed') || value.includes('deleted')) {
-    return { label: 'Eliminado', className: 'text-red-200/70' }
+  if (value === 'renamed' || value === 'copied' || /^[rc]\d*$/.test(value)) {
+    return { label: value === 'copied' || /^c/.test(value) ? 'Copiado' : 'Renombrado', className: 'text-violet-200/70' }
+  }
+  if (value.includes('conflict') || value === 'u') {
+    return { label: 'Conflicto', className: 'text-red-200/70' }
   }
   if (value.includes('binary')) {
     return { label: 'Binario', className: 'text-amber-200/70' }
@@ -80,9 +87,22 @@ const statusInfo = (code = '') => {
 
 function FileStatus({ file }) {
   const info = statusInfo(file.code)
+  const counts =
+    Number.isFinite(Number(file.additions)) || Number.isFinite(Number(file.deletions))
+      ? { add: Number(file.additions) || 0, del: Number(file.deletions) || 0 }
+      : null
   return (
-    <span className={`w-[74px] shrink-0 truncate text-[8px] font-semibold uppercase ${info.className}`}>
-      {info.label}
+    <span className="flex w-[74px] shrink-0 flex-col gap-0.5">
+      <span className={`truncate text-[8px] font-semibold uppercase ${info.className}`}>
+        {info.label}
+      </span>
+      {counts && (counts.add > 0 || counts.del > 0) && (
+        <span className="font-mono text-[8px] text-white/28">
+          {counts.add > 0 && <span className="text-emerald-200/55">+{counts.add}</span>}
+          {counts.add > 0 && counts.del > 0 && ' '}
+          {counts.del > 0 && <span className="text-red-200/55">−{counts.del}</span>}
+        </span>
+      )}
     </span>
   )
 }
@@ -147,13 +167,19 @@ function ChangeHeader({
   comparison,
   onCurrent,
   onDocumentation,
+  onCompare,
+  compareOpen = false,
+  docsOpen = false,
+  emptyLabel = 'Working tree del repositorio local',
 }) {
   const title =
     mode === 'compare'
       ? 'Comparación entre commits'
       : mode === 'commit'
         ? 'Cambios del commit'
-        : 'Cambios actuales'
+        : mode === 'working'
+          ? 'Cambios actuales'
+          : 'Cambios'
   return (
     <div className="border-b border-white/8 px-3 py-2.5">
       <div className="flex items-start justify-between gap-3">
@@ -166,9 +192,12 @@ function ChangeHeader({
               <span className="mt-1 block truncate font-mono text-[9.5px] text-white/65">
                 {comparison.base.slice(0, 8)} → {comparison.target.slice(0, 8)}
               </span>
-              {(comparison.status || comparison.totalCommits) && (
+              {(comparison.status || comparison.totalCommits || comparison.aheadBy || comparison.behindBy) && (
                 <span className="mt-0.5 block text-[8.5px] text-white/30">
                   {comparison.totalCommits || 0} commit(s) · {comparison.status || 'comparación directa'}
+                  {comparison.aheadBy ? ` · +${comparison.aheadBy}` : ''}
+                  {comparison.behindBy ? ` · −${comparison.behindBy}` : ''}
+                  {comparison.mergeBaseHash ? ` · base común ${comparison.mergeBaseHash.slice(0, 8)}` : ''}
                 </span>
               )}
             </>
@@ -182,16 +211,31 @@ function ChangeHeader({
               </span>
             </>
           ) : (
-            <span className="mt-1 block text-[9px] text-white/35">Working tree del repositorio local</span>
+            <span className="mt-1 block text-[9px] text-white/35">{emptyLabel}</span>
           )}
         </span>
-        <span className="flex shrink-0 gap-2">
+        <span className="flex shrink-0 items-center gap-2">
           {mode !== 'working' && onCurrent && (
             <button type="button" onClick={onCurrent} className="text-[9px] text-accent/70 hover:text-accent">
               Ver actuales
             </button>
           )}
-          <button type="button" onClick={onDocumentation} className="text-[9px] text-sky-200/55 hover:text-sky-100/80">
+          {onCompare && (
+            <button
+              type="button"
+              onClick={onCompare}
+              className={`flex items-center gap-1 rounded-md px-1.5 py-1 text-[9px] ${
+                compareOpen ? 'bg-violet-300/[0.10] text-violet-100/80' : 'text-violet-200/55 hover:text-violet-100/80'
+              }`}
+            >
+              <GitCompareArrows size={10} /> Comparar
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDocumentation}
+            className={`text-[9px] ${docsOpen ? 'text-sky-100/85' : 'text-sky-200/55 hover:text-sky-100/80'}`}
+          >
             Documentación
           </button>
         </span>
@@ -512,10 +556,10 @@ function DocumentationLinks({
                   </span>
                   <button
                     type="button"
-                    onClick={() => onUnlinkFolder(folder)}
+                    onClick={() => onUnlinkFolder?.(folder)}
                     disabled={busy}
                     title="Desvincular carpeta"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/30 hover:bg-white/8 hover:text-white/75 disabled:opacity-40"
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/30 hover:bg-white/8 hover:text-white/75 disabled:opacity-40 ${onUnlinkFolder ? '' : 'hidden'}`}
                   >
                     <Unlink size={11} />
                   </button>
@@ -603,6 +647,14 @@ function LocalWorkspace({
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notePicker, setNotePicker] = useState(false)
+  const [changesMode, setChangesMode] = useState('working')
+  const [comparison, setComparison] = useState(null)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareBase, setCompareBase] = useState('')
+  const [compareTarget, setCompareTarget] = useState('')
+  const [docsOpen, setDocsOpen] = useState(false)
+  const workingKeyRef = useRef('')
+  const detailKeyRef = useRef('')
 
   const selected = catalog.repositories.find((repo) => repo.id === selectedId) || null
   const selectedRemote = selected?.githubFullName
@@ -637,7 +689,6 @@ function LocalWorkspace({
     try {
       const next = await api.status(selectedId)
       setStatus(next)
-      setChanges(next.files)
     } catch (reason) {
       setError(reason.message || 'No se pudo consultar el repositorio.')
     } finally {
@@ -650,22 +701,68 @@ function LocalWorkspace({
   }, [loadCatalog])
 
   useEffect(() => {
+    const saved = selectedId ? workspaceMemory.get(`local:${selectedId}`) : null
     setStatus(null)
     setHistory([])
     setHistoryLoaded(false)
     setHistoryHasMore(false)
     setBranches([])
     setBranchesLoaded(false)
-    setBranch('')
+    setBranch(saved?.branch || '')
     setChanges([])
-    setSelectedCommit('')
-    setSelectedCommitInfo(null)
-    setSelectedFile('')
+    setSelectedCommit(saved?.selectedCommit || '')
+    setSelectedCommitInfo(saved?.selectedCommitInfo || null)
+    setSelectedFile(saved?.selectedFile || '')
     setDiff('')
-    setQuery('')
+    setQuery(saved?.query || '')
     setNotePicker(false)
+    setChangesMode(saved?.changesMode || 'working')
+    setComparison(saved?.comparison || null)
+    setCompareOpen(saved?.compareOpen || false)
+    setCompareBase(saved?.compareBase || '')
+    setCompareTarget(saved?.compareTarget || '')
+    setDocsOpen(saved?.docsOpen || false)
+    setTab(saved?.tab || 'projects')
+    workingKeyRef.current = ''
     if (selectedId) refreshStatus()
   }, [selectedId, refreshStatus])
+
+  useEffect(() => {
+    if (!selectedId) return
+    workspaceMemory.set(`local:${selectedId}`, {
+      tab,
+      branch,
+      selectedCommit,
+      selectedCommitInfo,
+      selectedFile,
+      query,
+      changesMode,
+      comparison,
+      compareOpen,
+      compareBase,
+      compareTarget,
+      docsOpen,
+    })
+  }, [
+    branch,
+    changesMode,
+    compareBase,
+    compareOpen,
+    compareTarget,
+    comparison,
+    docsOpen,
+    query,
+    selectedCommit,
+    selectedCommitInfo,
+    selectedFile,
+    selectedId,
+    tab,
+  ])
+
+  useEffect(() => {
+    if (!selectedId || changesMode !== 'working') return
+    setChanges(status?.files || [])
+  }, [changesMode, selectedId, status])
 
   useEffect(() => {
     if (!selectedId || tab !== 'history' || branchesLoaded) return
@@ -677,7 +774,7 @@ function LocalWorkspace({
   }, [api, branchesLoaded, selectedId, tab])
 
   useEffect(() => {
-    if (!selectedId || tab !== 'history' || historyLoaded) return
+    if (!selectedId || (tab !== 'history' && tab !== 'changes') || historyLoaded) return
     setHistoryLoaded(true)
     setBusy('history')
     api
@@ -715,6 +812,12 @@ function LocalWorkspace({
     setSelectedCommitInfo(null)
     setSelectedFile('')
     setDiff('')
+    setComparison(null)
+    setChangesMode('working')
+    setCompareBase('')
+    setCompareTarget('')
+    detailKeyRef.current = ''
+    workingKeyRef.current = ''
   }
 
   const loadMoreHistory = async () => {
@@ -786,13 +889,53 @@ function LocalWorkspace({
     setTab('changes')
     setSelectedCommit('')
     setSelectedCommitInfo(null)
+    setComparison(null)
+    setChangesMode('working')
     setSelectedFile(file.file)
     setChanges(status?.files || [])
     setQuery('')
     setBusy('diff')
     setError('')
+    workingKeyRef.current = `${selectedId}:${status?.refreshedAt || 0}`
     try {
-      setDiff(await api.diff(selectedId, { file: file.file }))
+      setDiff(
+        await api.diff(selectedId, {
+          file: file.file,
+          previousFile: file.previousFile || '',
+        }),
+      )
+    } catch (reason) {
+      setError(reason.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const loadCommit = async (row, { switchTab = false } = {}) => {
+    const hash = typeof row === 'string' ? row : row.hash
+    if (!hash) return
+    const fallback = typeof row === 'object' ? row : { hash }
+    if (switchTab) {
+      setTab('changes')
+      setQuery('')
+    }
+    setChangesMode('commit')
+    setComparison(null)
+    setSelectedCommit(hash)
+    setSelectedCommitInfo(fallback)
+    setSelectedFile('')
+    setBusy('changes')
+    setError('')
+    detailKeyRef.current = `c:${selectedId}:${hash}`
+    try {
+      const [info, files, text] = await Promise.all([
+        api.commit(selectedId, hash).catch(() => null),
+        api.changes(selectedId, hash),
+        api.diff(selectedId, { commit: hash }),
+      ])
+      setSelectedCommitInfo(info ? { ...fallback, ...info } : fallback)
+      setChanges(files)
+      setDiff(text)
     } catch (reason) {
       setError(reason.message)
     } finally {
@@ -801,22 +944,7 @@ function LocalWorkspace({
   }
 
   const openCommit = async (commit) => {
-    setSelectedCommit(commit.hash)
-    setSelectedCommitInfo(commit)
-    setSelectedFile('')
-    setQuery('')
-    setTab('changes')
-    setBusy('changes')
-    setError('')
-    try {
-      const next = await api.changes(selectedId, commit.hash)
-      setChanges(next)
-      setDiff(await api.diff(selectedId, { commit: commit.hash }))
-    } catch (reason) {
-      setError(reason.message)
-    } finally {
-      setBusy('')
-    }
+    await loadCommit(commit, { switchTab: true })
   }
 
   const openFile = async (file) => {
@@ -824,7 +952,24 @@ function LocalWorkspace({
     setBusy('diff')
     setError('')
     try {
-      setDiff(await api.diff(selectedId, { commit: selectedCommit, file: file.file }))
+      if (changesMode === 'compare' && comparison) {
+        const result = await api.compare(
+          selectedId,
+          comparison.base,
+          comparison.target,
+          file.file,
+          file.previousFile || '',
+        )
+        setDiff(result.diff)
+      } else {
+        setDiff(
+          await api.diff(selectedId, {
+            commit: selectedCommit,
+            file: file.file,
+            previousFile: file.previousFile || '',
+          }),
+        )
+      }
     } catch (reason) {
       setError(reason.message)
     } finally {
@@ -836,20 +981,123 @@ function LocalWorkspace({
     setTab('changes')
     setSelectedCommit('')
     setSelectedCommitInfo(null)
+    setComparison(null)
+    setChangesMode('working')
     setSelectedFile('')
     setQuery('')
     setBusy('changes')
     setError('')
+    detailKeyRef.current = ''
+    workingKeyRef.current = `${selectedId}:${status?.refreshedAt || 0}`
     try {
-      const next = await api.changes(selectedId, '')
-      setChanges(next)
-      setDiff('')
+      const [files, text] = await Promise.all([
+        api.changes(selectedId, ''),
+        api.diff(selectedId, {}),
+      ])
+      setChanges(files)
+      setDiff(text)
     } catch (reason) {
       setError(reason.message)
     } finally {
       setBusy('')
     }
   }
+
+  const runCompare = async () => {
+    if (!compareBase || !compareTarget || compareBase === compareTarget) return
+    setTab('changes')
+    setBusy('compare')
+    setError('')
+    setQuery('')
+    setSelectedCommit('')
+    setSelectedCommitInfo(null)
+    setSelectedFile('')
+    try {
+      const result = await api.compare(selectedId, compareBase, compareTarget)
+      setComparison(result)
+      setChangesMode('compare')
+      setChanges(result.files)
+      setDiff(result.diff)
+      detailKeyRef.current = `x:${selectedId}:${result.base}:${result.target}`
+    } catch (reason) {
+      setError(reason.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // Carga perezosa: los cambios actuales se consultan al abrir la pestaña, no
+  // en cada render, y se reutilizan hasta que el estado del repositorio cambie.
+  useEffect(() => {
+    if (!api || !selectedId || tab !== 'changes' || changesMode !== 'working') return
+    const key = `${selectedId}:${status?.refreshedAt || 0}`
+    if (workingKeyRef.current === key) return
+    workingKeyRef.current = key
+    let alive = true
+    setBusy('changes')
+    setError('')
+    Promise.all([api.changes(selectedId, ''), api.diff(selectedId, {})])
+      .then(([files, text]) => {
+        if (!alive) return
+        setChanges(files)
+        setDiff(text)
+      })
+      .catch((reason) => alive && setError(reason.message))
+      .finally(() => alive && setBusy(''))
+    return () => {
+      alive = false
+    }
+  }, [api, changesMode, selectedId, status?.refreshedAt, tab])
+
+  // Al volver de una nota vinculada se restaura la pestaña y el commit, pero
+  // los datos se vuelven a consultar para no mostrar una copia vieja.
+  useEffect(() => {
+    if (!api || !selectedId || tab !== 'changes') return
+    if (changesMode === 'commit' && selectedCommit) {
+      const key = `c:${selectedId}:${selectedCommit}`
+      if (detailKeyRef.current === key) return
+      detailKeyRef.current = key
+      let alive = true
+      setBusy('changes')
+      Promise.all([
+        api.commit(selectedId, selectedCommit).catch(() => null),
+        api.changes(selectedId, selectedCommit),
+        api.diff(selectedId, { commit: selectedCommit }),
+      ])
+        .then(([info, files, text]) => {
+          if (!alive) return
+          if (info) setSelectedCommitInfo((current) => ({ ...current, ...info }))
+          setChanges(files)
+          setDiff(text)
+        })
+        .catch((reason) => alive && setError(reason.message))
+        .finally(() => alive && setBusy(''))
+      return () => {
+        alive = false
+      }
+    }
+    if (changesMode === 'compare' && comparison) {
+      const key = `x:${selectedId}:${comparison.base}:${comparison.target}`
+      if (detailKeyRef.current === key) return
+      detailKeyRef.current = key
+      let alive = true
+      setBusy('changes')
+      api
+        .compare(selectedId, comparison.base, comparison.target)
+        .then((result) => {
+          if (!alive) return
+          setComparison(result)
+          setChanges(result.files)
+          setDiff(result.diff)
+        })
+        .catch((reason) => alive && setError(reason.message))
+        .finally(() => alive && setBusy(''))
+      return () => {
+        alive = false
+      }
+    }
+    detailKeyRef.current = ''
+  }, [api, changesMode, comparison, selectedCommit, selectedId, tab])
 
   const updateLinks = async (add = [], remove = []) => {
     setBusy('links')
@@ -1179,6 +1427,8 @@ function LocalWorkspace({
                 commits={filteredHistory}
                 busy={busy === 'history' || busy === 'history-more'}
                 selectedHash={selectedCommit}
+                baseHash={compareOpen ? compareBase : comparison?.base || ''}
+                compareHash={compareOpen ? compareTarget : comparison?.target || ''}
                 onSelect={openCommit}
                 hasMore={!query && historyHasMore}
                 onLoadMore={loadMoreHistory}
@@ -1191,56 +1441,126 @@ function LocalWorkspace({
               />
             </div>
           ) : (
-            <div className="mt-3 grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)] gap-3 max-xl:grid-cols-1">
-              <div className="glass min-h-0 overflow-hidden rounded-2xl">
-                <div className="flex items-center justify-between border-b border-white/8 px-3 py-2">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[10px] font-semibold text-white/60">
-                      {selectedCommitInfo?.subject || (selectedCommit ? `Commit ${selectedCommit.slice(0, 8)}` : 'Árbol de trabajo')}
-                    </span>
-                    {selectedCommitInfo && (
-                      <span className="mt-0.5 block truncate text-[8.5px] text-white/30">
-                        {selectedCommit.slice(0, 8)} · {selectedCommitInfo.author} · {dateText(selectedCommitInfo.date)}
-                      </span>
-                    )}
-                  </span>
-                  {selectedCommit && (
-                    <button
-                      type="button"
-                      onClick={showWorkingChanges}
-                      className="text-[9.5px] text-accent/70 hover:text-accent"
-                    >
-                      Ver actuales
-                    </button>
-                  )}
+            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
+              {compareOpen && (
+                <div className="glass rounded-2xl">
+                  <CompareControls
+                    commits={history}
+                    base={compareBase}
+                    target={compareTarget}
+                    onBase={setCompareBase}
+                    onTarget={setCompareTarget}
+                    onCompare={runCompare}
+                    busy={busy === 'compare'}
+                  />
                 </div>
-                <div className="max-h-[520px] overflow-y-auto p-1.5">
-                  {filteredChanges.map((file, index) => (
-                    <button
-                      key={`${file.file}-${index}`}
-                      type="button"
-                      onClick={() => openFile(file)}
-                      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left ${
-                        selectedFile === file.file ? 'bg-accent/[0.10]' : 'hover:bg-white/[0.05]'
-                      }`}
-                    >
-                      <span className="w-6 shrink-0 font-mono text-[9px] text-amber-200/70">{file.code}</span>
-                      <span className="truncate font-mono text-[9.5px] text-white/62">{file.file}</span>
-                    </button>
-                  ))}
-                  {!filteredChanges.length && !busy && (
-                    <p className="px-3 py-8 text-center text-[10.5px] text-white/35">No hay archivos para mostrar.</p>
-                  )}
-                </div>
-              </div>
-              <div className="glass min-h-[420px] overflow-auto rounded-2xl">
-                {busy === 'diff' || busy === 'changes' ? (
-                  <div className="grid h-full place-items-center text-white/40">
-                    <LoaderCircle size={20} className="animate-spin" />
+              )}
+              <div className="glass overflow-hidden rounded-2xl">
+                <ChangeHeader
+                  mode={changesMode}
+                  commit={selectedCommitInfo}
+                  comparison={comparison}
+                  onCurrent={showWorkingChanges}
+                  onCompare={() => setCompareOpen((value) => !value)}
+                  compareOpen={compareOpen}
+                  onDocumentation={() => setDocsOpen((value) => !value)}
+                  docsOpen={docsOpen}
+                />
+                {docsOpen && (
+                  <div className="max-h-56 overflow-y-auto border-t border-white/8 px-3 py-2.5">
+                    <p className="mb-2 text-[8.5px] text-white/32">
+                      {linkedNotes.length || linkedFolders.length
+                        ? 'Se abre en el lector; al volver se conserva el commit y la comparación.'
+                        : 'Este repositorio no tiene documentación vinculada. Añádela desde Proyectos.'}
+                    </p>
+                    <DocumentationLinks
+                      directNotes={linkedNotes}
+                      folders={linkedFolders}
+                      onOpenNote={onOpenNote}
+                      busy={false}
+                    />
                   </div>
-                ) : (
-                  <GitDiffViewer text={diff} />
                 )}
+              </div>
+              <div className="grid min-h-0 flex-1 grid-cols-[280px_minmax(0,1fr)] gap-3 max-xl:grid-cols-1">
+                <div className="glass min-h-0 overflow-hidden rounded-2xl">
+                  <div className="flex items-center justify-between border-b border-white/8 px-3 py-2">
+                    <span className="min-w-0">
+                      <span className="block truncate text-[10px] font-semibold text-white/60">
+                        {changesMode === 'working'
+                          ? 'Cambios actuales'
+                          : changesMode === 'compare'
+                            ? 'Archivos comparados'
+                            : 'Archivos del commit'}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[8.5px] text-white/30">
+                        {filteredChanges.length} archivo{filteredChanges.length === 1 ? '' : 's'}
+                        {selectedFile ? ` · ${selectedFile}` : ''}
+                      </span>
+                    </span>
+                    {changesMode === 'working' && (
+                      <button
+                        type="button"
+                        onClick={refreshStatus}
+                        disabled={!!busy}
+                        title="Volver a consultar el árbol de trabajo"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-white/35 hover:bg-white/8 hover:text-white/75 disabled:opacity-40"
+                      >
+                        <RefreshCw size={11} className={busy === 'status' ? 'animate-spin' : ''} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-[520px] overflow-y-auto p-1.5">
+                    {filteredChanges.map((file, index) => (
+                      <button
+                        key={`${file.file}-${index}`}
+                        type="button"
+                        onClick={() => openFile(file)}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left ${
+                          selectedFile === file.file ? 'bg-accent/[0.10]' : 'hover:bg-white/[0.05]'
+                        }`}
+                      >
+                        <FileStatus file={file} />
+                        <span className="truncate font-mono text-[9.5px] text-white/62">{file.file}</span>
+                      </button>
+                    ))}
+                    {!filteredChanges.length && busy !== 'changes' && (
+                      <p className="px-3 py-8 text-center text-[10.5px] leading-relaxed text-white/35">
+                        {query
+                          ? 'Ningún archivo coincide con el filtro.'
+                          : changesMode === 'working'
+                            ? 'No hay cambios sin confirmar. El árbol de trabajo está limpio.'
+                            : changesMode === 'compare'
+                              ? 'Los commits elegidos no tienen diferencias.'
+                              : 'Este commit no modifica archivos.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="glass min-h-[420px] overflow-auto rounded-2xl">
+                  {busy === 'diff' || busy === 'changes' || busy === 'compare' ? (
+                    <div className="grid h-full place-items-center text-white/40">
+                      <LoaderCircle size={20} className="animate-spin" />
+                    </div>
+                  ) : (
+                    <GitDiffViewer
+                      text={diff}
+                      onFileSelect={openFile}
+                      context={
+                        changesMode === 'compare' && comparison
+                          ? `${comparison.base.slice(0, 8)} → ${comparison.target.slice(0, 8)}`
+                          : selectedFile
+                      }
+                      emptyText={
+                        changesMode === 'working'
+                          ? 'No hay cambios sin confirmar en el árbol de trabajo.'
+                          : changesMode === 'compare'
+                            ? 'No hay diferencias entre los commits elegidos.'
+                            : 'El commit no tiene diferencias para mostrar.'
+                      }
+                    />
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1300,6 +1620,14 @@ function GitHubWorkspace({
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notePicker, setNotePicker] = useState(false)
+  const [changesMode, setChangesMode] = useState('auto')
+  const [comparison, setComparison] = useState(null)
+  const [compareOpen, setCompareOpen] = useState(false)
+  const [compareBase, setCompareBase] = useState('')
+  const [compareTarget, setCompareTarget] = useState('')
+  const [docsOpen, setDocsOpen] = useState(false)
+  const autoCommitRef = useRef('')
+  const detailKeyRef = useRef('')
 
   const selected =
     repositories.find((repo) => repo.id === selectedId) ||
@@ -1325,23 +1653,66 @@ function GitHubWorkspace({
   }, [catalog.activeRepositoryId, repositories, selectedId])
 
   useEffect(() => {
+    const key = selected?.fullName ? `github:${selected.fullName.toLowerCase()}` : ''
+    const saved = key ? workspaceMemory.get(key) : null
     setHistory([])
     setBranches([])
     setHistoryLoaded(false)
     setHistoryHasMore(false)
     setBranchesLoaded(false)
-    setBranch(selected?.defaultBranch || '')
+    setBranch(saved?.branch || selected?.defaultBranch || '')
     setChanges([])
-    setSelectedCommit('')
-    setSelectedCommitInfo(null)
-    setSelectedFile('')
+    setSelectedCommit(saved?.selectedCommit || '')
+    setSelectedCommitInfo(saved?.selectedCommitInfo || null)
+    setSelectedFile(saved?.selectedFile || '')
     setDiff('')
-    setQuery('')
+    setQuery(saved?.query || '')
     setNotePicker(false)
+    setChangesMode(saved?.changesMode || (saved?.selectedCommit ? 'commit' : 'auto'))
+    setComparison(saved?.comparison || null)
+    setCompareOpen(saved?.compareOpen || false)
+    setCompareBase(saved?.compareBase || '')
+    setCompareTarget(saved?.compareTarget || '')
+    setDocsOpen(saved?.docsOpen || false)
+    setTab(saved?.tab || 'projects')
+    autoCommitRef.current = ''
+    detailKeyRef.current = ''
   }, [selected?.id, selected?.defaultBranch])
 
   useEffect(() => {
-    if (!selected || (tab !== 'projects' && tab !== 'history') || branchesLoaded) return
+    if (!selected?.fullName) return
+    workspaceMemory.set(`github:${selected.fullName.toLowerCase()}`, {
+      tab,
+      branch,
+      selectedCommit,
+      selectedCommitInfo,
+      selectedFile,
+      query,
+      changesMode,
+      comparison,
+      compareOpen,
+      compareBase,
+      compareTarget,
+      docsOpen,
+    })
+  }, [
+    branch,
+    changesMode,
+    compareBase,
+    compareOpen,
+    compareTarget,
+    comparison,
+    docsOpen,
+    query,
+    selected?.fullName,
+    selectedCommit,
+    selectedCommitInfo,
+    selectedFile,
+    tab,
+  ])
+
+  useEffect(() => {
+    if (!selected || (tab !== 'projects' && tab !== 'history' && tab !== 'changes') || branchesLoaded) return
     const showBusy = tab === 'projects'
     setBranchesLoaded(true)
     if (showBusy) setBusy('branches')
@@ -1355,7 +1726,7 @@ function GitHubWorkspace({
   }, [api, branchesLoaded, selected, tab])
 
   useEffect(() => {
-    if (!selected || tab !== 'history' || historyLoaded) return
+    if (!selected || (tab !== 'history' && tab !== 'changes') || historyLoaded) return
     setHistoryLoaded(true)
     setBusy('history')
     setError('')
@@ -1405,22 +1776,38 @@ function GitHubWorkspace({
     setSelectedCommitInfo(null)
     setSelectedFile('')
     setDiff('')
+    setChangesMode('auto')
+    setComparison(null)
+    setCompareBase('')
+    setCompareTarget('')
+    autoCommitRef.current = ''
+    detailKeyRef.current = ''
   }
 
-  const openCommit = async (commit) => {
-    setSelectedCommit(commit.hash)
-    setSelectedCommitInfo(commit)
+  const loadCommit = async (row, { switchTab = false } = {}) => {
+    const hash = typeof row === 'string' ? row : row.hash
+    if (!hash) return
+    const fallback = typeof row === 'object' ? row : { hash }
+    if (switchTab) {
+      setTab('changes')
+      setQuery('')
+    }
+    setChangesMode('commit')
+    setComparison(null)
+    setSelectedCommit(hash)
+    setSelectedCommitInfo(fallback)
     setSelectedFile('')
-    setQuery('')
-    setTab('changes')
     setBusy('changes')
     setError('')
+    detailKeyRef.current = `c:${selected.fullName}:${hash}`
     try {
-      const [next, text] = await Promise.all([
-        api.changes(selected.fullName, commit.hash, false),
-        api.diff(selected.fullName, commit.hash, '', false),
+      const [info, files, text] = await Promise.all([
+        api.commit(selected.fullName, hash, false).catch(() => null),
+        api.changes(selected.fullName, hash, false),
+        api.diff(selected.fullName, hash, '', false),
       ])
-      setChanges(next)
+      setSelectedCommitInfo(info ? { ...fallback, ...info } : fallback)
+      setChanges(files)
       setDiff(text)
     } catch (reason) {
       setError(reason.message)
@@ -1428,6 +1815,107 @@ function GitHubWorkspace({
       setBusy('')
     }
   }
+
+  const openCommit = async (commit) => {
+    await loadCommit(commit, { switchTab: true })
+  }
+
+  const runCompare = async () => {
+    if (!selected || !compareBase || !compareTarget || compareBase === compareTarget) return
+    setTab('changes')
+    setBusy('compare')
+    setError('')
+    setQuery('')
+    setSelectedCommit('')
+    setSelectedCommitInfo(null)
+    setSelectedFile('')
+    try {
+      const result = await api.compare(
+        selected.fullName,
+        compareBase,
+        compareTarget,
+        '',
+        false,
+      )
+      setComparison(result)
+      setChangesMode('compare')
+      setChanges(result.files)
+      setDiff(result.diff)
+      detailKeyRef.current = `x:${selected.fullName}:${result.base}:${result.target}`
+    } catch (reason) {
+      setError(reason.message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  // Si se entra a Cambios sin un commit elegido, se abre el último commit de
+  // la rama seleccionada. La marca evita reemplazar la elección del usuario.
+  useEffect(() => {
+    if (!api || !selected || tab !== 'changes' || changesMode !== 'auto') return
+    if (selectedCommit || comparison || !history.length) return
+    const key = `${selected.fullName}:${branch || selected.defaultBranch}`
+    if (autoCommitRef.current === key) return
+    autoCommitRef.current = key
+    loadCommit(history[0], { switchTab: false })
+  }, [api, branch, changesMode, comparison, history, selected, selectedCommit, tab])
+
+  // Solo se declara vacío cuando la consulta terminó: al abrir la pestaña el
+  // historial todavía está en camino y no debe mostrarse «sin commits».
+  useEffect(() => {
+    if (!selected || tab !== 'changes' || !historyLoaded || busy === 'history') return
+    if (changesMode === 'auto' && !history.length) setChangesMode('none')
+  }, [busy, changesMode, history.length, historyLoaded, selected, tab])
+
+  // Al volver de una nota vinculada se recupera la selección y se refrescan
+  // los datos, sin repetir la consulta si ya está cargada.
+  useEffect(() => {
+    if (!api || !selected || tab !== 'changes') return
+    if (changesMode === 'commit' && selectedCommit) {
+      const key = `c:${selected.fullName}:${selectedCommit}`
+      if (detailKeyRef.current === key) return
+      detailKeyRef.current = key
+      let alive = true
+      setBusy('changes')
+      Promise.all([
+        api.commit(selected.fullName, selectedCommit, false).catch(() => null),
+        api.changes(selected.fullName, selectedCommit, false),
+        api.diff(selected.fullName, selectedCommit, '', false),
+      ])
+        .then(([info, files, text]) => {
+          if (!alive) return
+          if (info) setSelectedCommitInfo((current) => ({ ...current, ...info }))
+          setChanges(files)
+          setDiff(text)
+        })
+        .catch((reason) => alive && setError(reason.message))
+        .finally(() => alive && setBusy(''))
+      return () => {
+        alive = false
+      }
+    }
+    if (changesMode === 'compare' && comparison) {
+      const key = `x:${selected.fullName}:${comparison.base}:${comparison.target}`
+      if (detailKeyRef.current === key) return
+      detailKeyRef.current = key
+      let alive = true
+      setBusy('changes')
+      api
+        .compare(selected.fullName, comparison.base, comparison.target, '', false)
+        .then((result) => {
+          if (!alive) return
+          setComparison(result)
+          setChanges(result.files)
+          setDiff(result.diff)
+        })
+        .catch((reason) => alive && setError(reason.message))
+        .finally(() => alive && setBusy(''))
+      return () => {
+        alive = false
+      }
+    }
+    detailKeyRef.current = ''
+  }, [api, changesMode, comparison, selected, selectedCommit, tab])
 
   const loadMoreHistory = async () => {
     setBusy('history-more')
@@ -1454,7 +1942,18 @@ function GitHubWorkspace({
     setBusy('diff')
     setError('')
     try {
-      setDiff(await api.diff(selected.fullName, selectedCommit, file.file, false))
+      if (changesMode === 'compare' && comparison) {
+        const result = await api.compare(
+          selected.fullName,
+          comparison.base,
+          comparison.target,
+          file.file,
+          false,
+        )
+        setDiff(result.diff)
+      } else {
+        setDiff(await api.diff(selected.fullName, selectedCommit, file.file, false))
+      }
     } catch (reason) {
       setError(reason.message)
     } finally {
@@ -1620,11 +2119,12 @@ function GitHubWorkspace({
                   </button>
                 )
               })}
-              {tab === 'history' && (
+              {(tab === 'history' || tab === 'changes') && (
                 <select
                   value={branch}
                   onChange={(event) => changeBranch(event.target.value)}
-                  className="ml-auto rounded-lg border border-white/10 bg-[#13161b] px-2 py-1.5 text-[10px] text-white/65 outline-none"
+                  className={`${tab === 'history' ? 'ml-auto' : ''} rounded-lg border border-white/10 bg-[#13161b] px-2 py-1.5 text-[10px] text-white/65 outline-none`}
+                  title="Rama de GitHub"
                 >
                   {(branches.length ? branches : [{ name: selected?.defaultBranch || branch }]).map((item) => (
                     <option key={item.name} value={item.name}>{item.name}</option>
@@ -1732,40 +2232,125 @@ function GitHubWorkspace({
                   commits={filteredHistory}
                   busy={busy === 'history' || busy === 'history-more'}
                   selectedHash={selectedCommit}
+                  baseHash={compareOpen ? compareBase : comparison?.base || ''}
+                  compareHash={compareOpen ? compareTarget : comparison?.target || ''}
                   onSelect={openCommit}
-                hasMore={!query && historyHasMore}
-                onLoadMore={loadMoreHistory}
-                disconnected={!!query}
+                  hasMore={!query && historyHasMore}
+                  onLoadMore={loadMoreHistory}
+                  disconnected={!!query}
                   emptyText={query ? 'Ningún commit coincide con la búsqueda.' : 'No hay commits para mostrar.'}
                 />
               </div>
             ) : (
-              <div className="mt-3 grid min-h-0 flex-1 grid-cols-[290px_minmax(0,1fr)] gap-3 max-xl:grid-cols-1">
-                <div className="glass min-h-0 overflow-hidden rounded-2xl">
-                  <div className="border-b border-white/8 px-3 py-2">
-                    <span className="block truncate text-[10px] font-semibold text-white/60">
-                      {selectedCommitInfo?.subject || (selectedCommit ? `Commit ${selectedCommit.slice(0, 8)} · GitHub` : 'Elige un commit en Historial')}
-                    </span>
-                    {selectedCommitInfo && (
-                      <span className="mt-0.5 block truncate text-[8.5px] text-white/30">
-                        {selectedCommit.slice(0, 8)} · {selectedCommitInfo.author} · {dateText(selectedCommitInfo.date)}
+              <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
+                {compareOpen && (
+                  <div className="glass rounded-2xl">
+                    <CompareControls
+                      commits={history}
+                      base={compareBase}
+                      target={compareTarget}
+                      onBase={setCompareBase}
+                      onTarget={setCompareTarget}
+                      onCompare={runCompare}
+                      busy={busy === 'compare'}
+                    />
+                  </div>
+                )}
+                <div className="glass overflow-hidden rounded-2xl">
+                  <ChangeHeader
+                    mode={changesMode}
+                    commit={selectedCommitInfo}
+                    comparison={comparison}
+                    onCompare={() => setCompareOpen((value) => !value)}
+                    compareOpen={compareOpen}
+                    onDocumentation={() => setDocsOpen((value) => !value)}
+                    docsOpen={docsOpen}
+                    emptyLabel="Este repositorio no tiene commits en esta rama."
+                  />
+                  {docsOpen && (
+                    <div className="max-h-56 overflow-y-auto border-t border-white/8 px-3 py-2.5">
+                      <p className="mb-2 text-[8.5px] text-white/32">
+                        {linkedNotes.length || linkedFolders.length
+                          ? 'Se abre en el lector; al volver se conserva el commit y la comparación.'
+                          : 'Este repositorio no tiene documentación vinculada. Añádela desde Proyectos.'}
+                      </p>
+                      <DocumentationLinks
+                        directNotes={linkedNotes}
+                        folders={linkedFolders}
+                        onOpenNote={onOpenNote}
+                        busy={false}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="grid min-h-0 flex-1 grid-cols-[290px_minmax(0,1fr)] gap-3 max-xl:grid-cols-1">
+                  <div className="glass min-h-0 overflow-hidden rounded-2xl">
+                    <div className="border-b border-white/8 px-3 py-2">
+                      <span className="block truncate text-[10px] font-semibold text-white/60">
+                        {changesMode === 'compare'
+                          ? 'Archivos comparados'
+                          : changesMode === 'commit'
+                            ? 'Archivos del commit'
+                            : 'Sin archivos'}
                       </span>
+                      <span className="mt-0.5 block truncate text-[8.5px] text-white/30">
+                        {filteredChanges.length} archivo{filteredChanges.length === 1 ? '' : 's'}
+                        {selectedFile ? ` · ${selectedFile}` : ''}
+                      </span>
+                    </div>
+                    <div className="max-h-[520px] overflow-y-auto p-1.5">
+                      {filteredChanges.map((file, index) => (
+                        <button
+                          key={`${file.file}-${index}`}
+                          type="button"
+                          onClick={() => openFile(file)}
+                          className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left ${
+                            selectedFile === file.file
+                              ? 'bg-violet-300/[0.10]'
+                              : 'hover:bg-white/[0.05]'
+                          }`}
+                        >
+                          <FileStatus file={file} />
+                          <span className="truncate font-mono text-[9.5px] text-white/62">{file.file}</span>
+                        </button>
+                      ))}
+                      {!filteredChanges.length && busy !== 'changes' && (
+                        <p className="px-3 py-8 text-center text-[10.5px] leading-relaxed text-white/35">
+                          {query
+                            ? 'Ningún archivo coincide con el filtro.'
+                            : changesMode === 'compare'
+                              ? 'Los commits elegidos no tienen diferencias.'
+                              : changesMode === 'none'
+                                ? 'El repositorio no tiene commits en esta rama.'
+                                : 'Este commit no modifica archivos.'}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="glass min-h-[420px] overflow-auto rounded-2xl">
+                    {busy === 'diff' || busy === 'changes' || busy === 'compare' ? (
+                      <div className="grid h-full place-items-center">
+                        <LoaderCircle size={20} className="animate-spin text-white/40" />
+                      </div>
+                    ) : (
+                      <GitDiffViewer
+                        text={diff}
+                        onFileSelect={openFile}
+                        context={
+                          changesMode === 'compare' && comparison
+                            ? `${comparison.base.slice(0, 8)} → ${comparison.target.slice(0, 8)}`
+                            : selectedFile
+                        }
+                        emptyText={
+                          changesMode === 'none'
+                            ? 'Este repositorio no tiene commits en esta rama.'
+                            : changesMode === 'compare'
+                              ? 'No hay diferencias entre los commits elegidos.'
+                              : 'El commit no tiene diferencias para mostrar.'
+                        }
+                      />
                     )}
                   </div>
-                  <div className="max-h-[520px] overflow-y-auto p-1.5">
-                    {filteredChanges.map((file, index) => (
-                      <button key={`${file.file}-${index}`} type="button" onClick={() => openFile(file)} className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left ${selectedFile === file.file ? 'bg-violet-300/[0.10]' : 'hover:bg-white/[0.05]'}`}>
-                        <span className="w-14 shrink-0 truncate text-[8.5px] uppercase text-amber-200/65">{file.code}</span>
-                        <span className="truncate font-mono text-[9.5px] text-white/62">{file.file}</span>
-                      </button>
-                    ))}
-                    {!filteredChanges.length && !busy && <p className="px-3 py-8 text-center text-[10.5px] text-white/35">No hay archivos para mostrar.</p>}
-                  </div>
-                </div>
-                <div className="glass min-h-[420px] overflow-auto rounded-2xl">
-                  {busy === 'diff' || busy === 'changes' ? (
-                    <div className="grid h-full place-items-center"><LoaderCircle size={20} className="animate-spin text-white/40" /></div>
-                  ) : <GitDiffViewer text={diff} />}
                 </div>
               </div>
             )}

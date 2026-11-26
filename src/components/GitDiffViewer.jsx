@@ -15,6 +15,7 @@ const tone = {
 const fileStatus = {
   added: 'Añadido',
   deleted: 'Eliminado',
+  removed: 'Eliminado',
   renamed: 'Renombrado',
   modified: 'Modificado',
 }
@@ -27,6 +28,7 @@ export default function GitDiffViewer({
   text,
   emptyText = 'No hay diferencias para mostrar.',
   context = '',
+  onFileSelect,
 }) {
   const [mode, setMode] = useState('split')
   const files = useMemo(() => parseGitDiff(text), [text])
@@ -36,7 +38,7 @@ export default function GitDiffViewer({
     return <div className="grid min-h-[360px] place-items-center px-6 text-center text-[11px] text-white/35">{emptyText}</div>
   }
 
-  const parsed = files.some((file) => file.rows.length)
+  const parsed = files.some((file) => file.rows.length || file.binary || file.status === 'renamed')
   return (
     <div className="min-h-full">
       <div className="sticky top-0 z-10 flex items-center justify-end gap-1 border-b border-white/8 bg-[#11151a]/95 p-1.5 backdrop-blur">
@@ -57,22 +59,64 @@ export default function GitDiffViewer({
         <pre className="whitespace-pre-wrap break-words p-4 font-mono text-[11px] leading-relaxed text-white/60" style={{ userSelect: 'text' }}>{text}</pre>
       ) : mode === 'unified' ? (
         <div className="min-w-[620px] font-mono text-[10.5px] leading-[1.65]" style={{ userSelect: 'text' }}>
-          {unified.map((row, index) => (
-            <div key={`${index}-${row.text?.slice(0, 18)}`} className={`grid grid-cols-[48px_48px_minmax(0,1fr)] ${tone[row.type] || tone.context}`}>
-              <LineNumber value={row.oldLine} />
-              <LineNumber value={row.newLine} />
-              <span className="whitespace-pre-wrap break-all px-2">{row.type === 'add' ? '+' : row.type === 'delete' ? '-' : ' '}{row.text || ' '}</span>
-            </div>
-          ))}
+          {unified.map((row, index) =>
+            row.type === 'file' ? (
+              <div
+                key={`file-${index}`}
+                onClick={
+                  onFileSelect
+                    ? () =>
+                        onFileSelect({
+                          file: row.path,
+                          previousFile: row.status === 'renamed' ? row.oldPath : '',
+                        })
+                    : undefined
+                }
+                title={onFileSelect ? 'Ver solo este archivo' : undefined}
+                className={`sticky top-[43px] z-[5] flex items-center gap-2 border-y border-white/8 bg-[#151a20] px-3 py-1.5 text-[9.5px] text-accent/70 ${
+                  onFileSelect ? 'cursor-pointer hover:bg-[#1a2028]' : ''
+                }`}
+              >
+                <span className="min-w-0 truncate">{row.path || '/dev/null'}</span>
+                <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[8px] text-white/40">
+                  {row.binary ? 'Binario' : fileStatus[row.status] || 'Modificado'}
+                </span>
+              </div>
+            ) : (
+              <div key={`${index}-${row.text?.slice(0, 18)}`} className={`grid grid-cols-[48px_48px_minmax(0,1fr)] ${tone[row.type] || tone.context}`}>
+                <LineNumber value={row.oldLine} />
+                <LineNumber value={row.newLine} />
+                <span className="whitespace-pre-wrap break-all px-2">{row.type === 'add' ? '+' : row.type === 'delete' ? '-' : ' '}{row.text || ' '}</span>
+              </div>
+            ),
+          )}
         </div>
       ) : (
         <div className="min-w-[760px] font-mono text-[10px] leading-[1.65]" style={{ userSelect: 'text' }}>
           {files.map((file, fileIndex) => (
             <div key={`${file.newPath}-${fileIndex}`}>
-              <div className="sticky top-[43px] z-[5] border-y border-white/8 bg-[#151a20] px-3 py-1.5 text-[9.5px] text-accent/70">
-                <span>{file.oldPath || '/dev/null'} → {file.newPath || '/dev/null'}</span>
-                <span className="ml-2 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[8px] text-white/40">
+              <div
+                onClick={
+                  onFileSelect
+                    ? () =>
+                        onFileSelect({
+                          file: file.newPath || file.oldPath,
+                          previousFile: file.status === 'renamed' ? file.oldPath : '',
+                        })
+                    : undefined
+                }
+                title={onFileSelect ? 'Ver solo este archivo' : undefined}
+                className={`sticky top-[43px] z-[5] flex items-center gap-2 border-y border-white/8 bg-[#151a20] px-3 py-1.5 text-[9.5px] text-accent/70 ${
+                  onFileSelect ? 'cursor-pointer hover:bg-[#1a2028]' : ''
+                }`}
+              >
+                <span className="min-w-0 truncate">{file.oldPath || '/dev/null'} → {file.newPath || '/dev/null'}</span>
+                <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[8px] text-white/40">
                   {file.binary ? 'Binario' : fileStatus[file.status] || 'Modificado'}
+                </span>
+                <span className="ml-auto shrink-0 font-mono text-[8px] text-white/25">
+                  +{file.rows.filter((row) => row.type === 'add' || row.type === 'change').length}{' '}
+                  −{file.rows.filter((row) => row.type === 'delete' || row.type === 'change').length}
                 </span>
               </div>
               {file.rows.map((row, index) =>

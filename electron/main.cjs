@@ -641,12 +641,13 @@ function registerIpc() {
   ipcMain.handle('git:commit', (_e, id, commit) =>
     gitWorkspace.commit(String(id || ''), String(commit || '')),
   )
-  ipcMain.handle('git:compare', (_e, id, base, target, file) =>
+  ipcMain.handle('git:compare', (_e, id, base, target, file, previousFile) =>
     gitWorkspace.compare(
       String(id || ''),
       String(base || ''),
       String(target || ''),
       String(file || ''),
+      String(previousFile || ''),
     ),
   )
   ipcMain.handle('git:diff', (_e, id, options) =>

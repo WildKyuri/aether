@@ -37,6 +37,61 @@ const remoteName = (url) => {
   return match ? match[1] : ''
 }
 
+// La API devuelve el parche sin las cabeceras de archivo; se reconstruyen para
+// que el visor distinga añadidos, eliminados y renombrados igual que Git local.
+const diffHeader = (item) => {
+  const code = String(item.code || '').toLowerCase()
+  const oldPath = code === 'added' ? '/dev/null' : `a/${item.previousFile || item.file}`
+  const newPath = code === 'removed' ? '/dev/null' : `b/${item.file}`
+  const header = `diff --git a/${item.previousFile || item.file} b/${item.file}\n--- ${oldPath}\n+++ ${newPath}`
+  const meta = code === 'added'
+    ? '\nnew file mode 100644'
+    : code === 'removed'
+      ? '\ndeleted file mode 100644'
+      : code === 'renamed'
+        ? `\nrename from ${item.previousFile || item.file}\nrename to ${item.file}`
+        : ''
+  return item.patch
+    ? `${header}${meta}\n${item.patch}`
+    : `${header}${meta}\nArchivo binario o diff no disponible mediante la API.`
+}
+
+// GitHub no devuelve el parche cuando el commit de comparación es anterior al
+// base (`behind`). Para mostrar la diferencia igual que Git local se consulta
+// el sentido contrario y se invierte el parche: se intercambian altas y bajas,
+// los números de línea del hunk y las rutas de un renombrado.
+const reversePatch = (patch) => {
+  if (!patch) return ''
+  return patch
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('+')) return `-${line.slice(1)}`
+      if (line.startsWith('-')) return `+${line.slice(1)}`
+      const hunk = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/)
+      if (!hunk) return line
+      const oldStart = hunk[1]
+      const oldCount = hunk[2] ?? '1'
+      const newStart = hunk[3]
+      const newCount = hunk[4] ?? '1'
+      return `@@ -${newStart},${newCount} +${oldStart},${oldCount} @@${hunk[5]}`
+    })
+    .join('\n')
+}
+
+const reverseFile = (item) => {
+  const code = String(item.code || '').toLowerCase()
+  const nextCode = code === 'added' ? 'removed' : code === 'removed' ? 'added' : item.code
+  return {
+    ...item,
+    code: nextCode,
+    file: code === 'renamed' ? item.previousFile || item.file : item.file,
+    previousFile: code === 'renamed' ? item.file : item.previousFile,
+    additions: Number(item.deletions) || 0,
+    deletions: Number(item.additions) || 0,
+    patch: reversePatch(item.patch),
+  }
+}
+
 async function runGh(args, options = {}) {
   try {
     const result = await execFileAsync('gh', args, {
@@ -418,10 +473,7 @@ function createGitHubWorkspace({
     const selected = file ? details.files.filter((item) => item.file === file) : details.files
     if (!selected.length) return 'No hay diferencias disponibles para este archivo.'
     return selected
-      .map((item) => {
-        const header = `diff --git a/${item.previousFile || item.file} b/${item.file}\n--- a/${item.previousFile || item.file}\n+++ b/${item.file}`
-        return item.patch ? `${header}\n${item.patch}` : `${header}\nArchivo binario o diff no disponible mediante la API.`
-      })
+      .map((item) => diffHeader(item))
       .join('\n\n')
       .slice(0, MAX_OUTPUT)
   }
@@ -435,38 +487,47 @@ function createGitHubWorkspace({
     const key = `compare:${name}:${base}:${target}`
     if (refresh) responseCache.delete(key)
     const data = await cached(key, async () => {
-      const output = await runCommand([
-        'api',
-        `repos/${name}/compare/${encodeURIComponent(base)}...${encodeURIComponent(target)}`,
-      ])
-      const raw = JSON.parse(output)
+      const fetchCompare = async (from, to) => {
+        const output = await runCommand([
+          'api',
+          `repos/${name}/compare/${encodeURIComponent(from)}...${encodeURIComponent(to)}`,
+        ])
+        const raw = JSON.parse(output)
+        return {
+          base: from,
+          target: to,
+          status: cleanText(raw.status, 40),
+          aheadBy: Number(raw.ahead_by) || 0,
+          behindBy: Number(raw.behind_by) || 0,
+          totalCommits: (Number(raw.ahead_by) || 0) + (Number(raw.behind_by) || 0),
+          mergeBaseHash: cleanText(raw.merge_base_commit?.sha, 64),
+          files: (raw.files || []).slice(0, 3000).map((item) => ({
+            code: cleanText(item.status, 30),
+            file: cleanText(item.filename, 2000),
+            previousFile: cleanText(item.previous_filename, 2000),
+            additions: Number(item.additions) || 0,
+            deletions: Number(item.deletions) || 0,
+            patch: typeof item.patch === 'string' ? item.patch.slice(0, 500_000) : '',
+          })),
+        }
+      }
+      const forward = await fetchCompare(base, target)
+      if (forward.status !== 'behind' || forward.files.length) {
+        return { ...forward, base, target }
+      }
+      const inverse = await fetchCompare(target, base)
       return {
+        ...forward,
         base,
         target,
-        status: cleanText(raw.status, 40),
-        aheadBy: Number(raw.ahead_by) || 0,
-        behindBy: Number(raw.behind_by) || 0,
-        totalCommits: Number(raw.total_commits) || 0,
-        mergeBaseHash: cleanText(raw.merge_base_commit?.sha, 64),
-        files: (raw.files || []).slice(0, 3000).map((item) => ({
-          code: cleanText(item.status, 30),
-          file: cleanText(item.filename, 2000),
-          previousFile: cleanText(item.previous_filename, 2000),
-          additions: Number(item.additions) || 0,
-          deletions: Number(item.deletions) || 0,
-          patch: typeof item.patch === 'string' ? item.patch.slice(0, 500_000) : '',
-        })),
+        totalCommits: forward.aheadBy + forward.behindBy,
+        files: inverse.files.map(reverseFile),
+        reversed: true,
       }
     })
     const selected = file ? data.files.filter((item) => item.file === file) : data.files
     const diffText = selected
-      .map((item) => {
-        const oldPath = item.previousFile || item.file
-        const header = `diff --git a/${oldPath} b/${item.file}\n--- a/${oldPath}\n+++ b/${item.file}`
-        return item.patch
-          ? `${header}\n${item.patch}`
-          : `${header}\nArchivo binario o diff no disponible mediante la API.`
-      })
+      .map((item) => diffHeader(item))
       .join('\n\n')
       .slice(0, MAX_OUTPUT)
     return {
