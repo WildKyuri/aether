@@ -728,6 +728,10 @@ function registerIpc() {
   })
   ipcMain.handle('github:auth-status', (_e, force) => githubWorkspace.authStatus(!!force))
   ipcMain.handle('github:login-web', () => githubWorkspace.loginWeb())
+  ipcMain.handle('github:refresh-auth', () => githubWorkspace.refreshAuth())
+  ipcMain.handle('github:switch-account', (_e, login) =>
+    githubWorkspace.switchAccount(String(login || '')),
+  )
   ipcMain.handle('github:catalog', () => githubWorkspace.catalog())
   ipcMain.handle('github:refresh', () => githubWorkspace.refreshRepositories())
   ipcMain.handle('github:branches', (_e, fullName, refresh) =>

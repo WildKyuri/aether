@@ -1619,6 +1619,8 @@ function GitHubWorkspace({
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [authPanelOpen, setAuthPanelOpen] = useState(false)
   const [notePicker, setNotePicker] = useState(false)
   const [changesMode, setChangesMode] = useState('auto')
   const [comparison, setComparison] = useState(null)
@@ -1992,11 +1994,72 @@ function GitHubWorkspace({
   const startGitHubLogin = async () => {
     setBusy('auth-login')
     setError('')
+    setNotice('')
     try {
       await api.loginWeb()
-      await onRefresh(true)
+      const result = await onRefresh(true)
+      if (result?.remoteError) throw result.remoteError
+      setNotice(
+        `Sesión conectada. ${result?.remoteCatalog?.repositories?.length || 0} repositorios disponibles.`,
+      )
+      setAuthPanelOpen(false)
     } catch (reason) {
       setError(reason.message || 'No se pudo completar el inicio de sesión con GitHub CLI.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const switchGitHubAccount = async (login) => {
+    setBusy(`auth-switch:${login}`)
+    setError('')
+    setNotice('')
+    try {
+      const nextAuth = await api.switchAccount(login)
+      const result = await onRefresh(true)
+      if (result?.remoteError) throw result.remoteError
+      setNotice(
+        `Cuenta activa: ${nextAuth.account}. ${result?.remoteCatalog?.repositories?.length || 0} repositorios disponibles.`,
+      )
+      setAuthPanelOpen(false)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo cambiar la cuenta de GitHub CLI.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const refreshGitHubAuth = async () => {
+    setBusy('auth-refresh')
+    setError('')
+    setNotice('')
+    try {
+      const nextAuth = await api.refreshAuth()
+      const result = await onRefresh(true)
+      if (result?.remoteError) throw result.remoteError
+      setNotice(
+        `Cuenta reautenticada: ${nextAuth.account}. ${result?.remoteCatalog?.repositories?.length || 0} repositorios disponibles.`,
+      )
+      setAuthPanelOpen(false)
+    } catch (reason) {
+      setError(reason.message || 'No se pudo reautenticar la cuenta de GitHub CLI.')
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const refreshGitHub = async () => {
+    setBusy('catalog')
+    setError('')
+    setNotice('')
+    try {
+      const result = await onRefresh(true)
+      if (result?.remoteError) throw result.remoteError
+      setNotice(
+        `GitHub actualizado. ${result?.remoteCatalog?.repositories?.length || 0} repositorios disponibles.`,
+      )
+    } catch (reason) {
+      setError(reason.message || 'No se pudo actualizar GitHub.')
     } finally {
       setBusy('')
     }
@@ -2037,17 +2100,21 @@ function GitHubWorkspace({
         actions={
           <>
             {navigation}
-            {!auth.authenticated && auth.installed && (
-              <ActionButton onClick={startGitHubLogin} disabled={!!busy} primary>
+            {auth.installed && (
+              <ActionButton
+                onClick={() => setAuthPanelOpen((value) => !value)}
+                disabled={!!busy}
+                primary={!auth.authenticated}
+              >
                 {busy === 'auth-login' ? (
                   <LoaderCircle size={12} className="animate-spin" />
                 ) : (
                   <Github size={12} />
                 )}
-                Iniciar sesión
+                {auth.authenticated ? 'Cambiar sesión' : 'Iniciar sesión'}
               </ActionButton>
             )}
-            <ActionButton onClick={() => onRefresh(true)} disabled={!!busy}>
+            <ActionButton onClick={refreshGitHub} disabled={!!busy}>
               <RefreshCw size={12} className={busy === 'catalog' ? 'animate-spin' : ''} />
               Actualizar GitHub
             </ActionButton>
@@ -2058,6 +2125,77 @@ function GitHubWorkspace({
       {error && (
         <div className="mt-3 rounded-xl border border-red-300/15 bg-red-400/[0.07] px-4 py-2.5 text-[11.5px] text-red-100/80">
           {error}
+        </div>
+      )}
+      {notice && (
+        <div className="mt-3 rounded-xl border border-emerald-300/15 bg-emerald-400/[0.07] px-4 py-2.5 text-[11.5px] text-emerald-100/80">
+          {notice}
+        </div>
+      )}
+      {authPanelOpen && auth.installed && (
+        <div className="glass mt-3 rounded-2xl p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <span>
+              <span className="block text-[9px] font-bold uppercase tracking-[0.16em] text-white/35">
+                Sesiones de GitHub CLI
+              </span>
+              <strong className="mt-1 block text-[12px] text-white/80">
+                {auth.authenticated ? `Activa: ${auth.account}` : 'Sin cuenta activa'}
+              </strong>
+              <span className="mt-1 block text-[9px] text-white/35">
+                Las credenciales pertenecen a gh; Aether no recibe tokens.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setAuthPanelOpen(false)}
+              className="text-[9px] text-white/35 hover:text-white/70"
+            >
+              Cerrar
+            </button>
+          </div>
+          {!!auth.accounts?.length && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {auth.accounts.map((account) => (
+                <button
+                  key={account.login}
+                  type="button"
+                  onClick={() => !account.active && switchGitHubAccount(account.login)}
+                  disabled={account.active || !!busy}
+                  className={`rounded-lg border px-3 py-2 text-[10px] font-semibold ${
+                    account.active
+                      ? 'border-emerald-300/20 bg-emerald-300/[0.08] text-emerald-100/75'
+                      : 'border-white/10 bg-black/20 text-white/55 hover:bg-white/[0.07] hover:text-white/80'
+                  } disabled:cursor-default`}
+                >
+                  {busy === `auth-switch:${account.login}` ? 'Cambiando…' : account.login}
+                  {account.active ? ' · activa' : ''}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="mt-3 border-t border-white/8 pt-3">
+            <div className="flex flex-wrap gap-2">
+              <ActionButton onClick={startGitHubLogin} disabled={!!busy} primary>
+                {busy === 'auth-login' ? (
+                  <LoaderCircle size={12} className="animate-spin" />
+                ) : (
+                  <ArrowUpRight size={12} />
+                )}
+                {auth.authenticated ? 'Añadir cuenta' : 'Conectar cuenta en navegador'}
+              </ActionButton>
+              {auth.authenticated && (
+                <ActionButton onClick={refreshGitHubAuth} disabled={!!busy}>
+                  {busy === 'auth-refresh' ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : (
+                    <RefreshCw size={12} />
+                  )}
+                  Reautenticar cuenta activa
+                </ActionButton>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -2537,6 +2675,12 @@ export default function GitWorkspace({ module, onOpenNote, onOpenTerminal, initi
     }
     if (localResult.status === 'rejected') {
       setError(localResult.reason?.message || 'No se pudo consultar los repositorios locales.')
+    }
+    return {
+      localCatalog: localResult.status === 'fulfilled' ? localResult.value : null,
+      remoteCatalog: remoteResult.status === 'fulfilled' ? remoteResult.value : null,
+      localError: localResult.status === 'rejected' ? localResult.reason : null,
+      remoteError: remoteResult.status === 'rejected' ? remoteResult.reason : null,
     }
   }, [])
 

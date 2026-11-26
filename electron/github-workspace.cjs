@@ -103,6 +103,7 @@ async function runGh(args, options = {}) {
     })
     return result.stdout
   } catch (error) {
+    if (options.allowFailure && error.stdout) return error.stdout
     const message = cleanText(error.stderr || error.message, 1400)
     throw new Error(message || 'GitHub CLI no pudo completar la consulta.')
   }
@@ -221,10 +222,20 @@ function createGitHubWorkspace({
     }
 
     try {
-      const output = await runCommand(['auth', 'status', '--json', 'hosts'])
+      const output = await runCommand(['auth', 'status', '--json', 'hosts'], {
+        allowFailure: true,
+      })
       const hosts = JSON.parse(output).hosts?.['github.com'] || []
       const active = hosts.find((item) => item.active && item.state === 'success') ||
         hosts.find((item) => item.state === 'success')
+      const accounts = hosts
+        .filter((item) => item.state === 'success' && item.login)
+        .map((item) => ({
+          login: cleanText(item.login, 120),
+          active: item === active,
+          gitProtocol: cleanText(item.gitProtocol, 20),
+          tokenSource: cleanText(item.tokenSource, 80),
+        }))
       authCache = {
         installed,
         authenticated: !!active,
@@ -234,6 +245,7 @@ function createGitHubWorkspace({
         gitProtocol: cleanText(active?.gitProtocol, 20),
         tokenSource: cleanText(active?.tokenSource, 80),
         scopes: cleanText(active?.scopes, 500),
+        accounts,
         instructions: active
           ? []
           : ['Ejecuta en una terminal: gh auth login', 'Elige GitHub.com y completa la conexión; Aether volverá a comprobarla al actualizar.'],
@@ -298,6 +310,57 @@ function createGitHubWorkspace({
     } finally {
       loginPromise = null
     }
+  }
+
+  async function refreshAuth() {
+    const current = await authStatus(true)
+    if (!current.installed) {
+      throw new Error('GitHub CLI no está instalado.')
+    }
+    if (!current.authenticated) {
+      throw new Error('No hay una cuenta activa para reautenticar.')
+    }
+    await runCommand(
+      [
+        'auth',
+        'refresh',
+        '--hostname',
+        'github.com',
+        '--clipboard',
+      ],
+      { timeout: 15 * 60_000 },
+    )
+    authCache = null
+    authCheckedAt = 0
+    responseCache.clear()
+    const auth = await authStatus(true)
+    if (!auth.authenticated) {
+      throw new Error('GitHub CLI terminó la reautenticación, pero la cuenta no quedó conectada.')
+    }
+    return auth
+  }
+
+  async function switchAccount(loginInput) {
+    const login = cleanText(loginInput, 120)
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(login)) {
+      throw new Error('La cuenta de GitHub no es válida.')
+    }
+    const current = await authStatus(true)
+    if (!current.accounts?.some((account) => account.login === login)) {
+      throw new Error('La cuenta no está guardada en GitHub CLI.')
+    }
+    await runCommand([
+      'auth',
+      'switch',
+      '--hostname',
+      'github.com',
+      '--user',
+      login,
+    ])
+    authCache = null
+    authCheckedAt = 0
+    responseCache.clear()
+    return authStatus(true)
   }
 
   async function refreshRepositories() {
@@ -662,12 +725,14 @@ function createGitHubWorkspace({
     history,
     linkedForNote,
     loginWeb,
+    refreshAuth,
     refreshRepositories,
     remoteName,
     setActive,
     setLink,
     setLinks,
     setFolders,
+    switchAccount,
     tags,
   }
 }
