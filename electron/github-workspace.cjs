@@ -5,6 +5,7 @@ const execFileAsync = promisify(execFile)
 const MAX_OUTPUT = 12 * 1024 * 1024
 const MAX_REPOS = 1000
 const CACHE_TTL = 30_000
+const AUTH_DEVICE_URL = 'https://github.com/login/device'
 
 const cleanText = (value, max = 500) =>
   String(value ?? '')
@@ -146,6 +147,7 @@ function createGitHubWorkspace({
   validateNote,
   validateFolder,
   runCommand = runGh,
+  openExternal,
 }) {
   let authCache = null
   let authCheckedAt = 0
@@ -269,6 +271,24 @@ function createGitHubWorkspace({
     return auth
   }
 
+  const runBrowserAuth = async (args) => {
+    // `gh` sin TTY y con GH_PROMPT_DISABLED copia el código, pero no abre la
+    // página aunque reciba `--web`. Se inicia primero para que prepare el
+    // código y Aether abre explícitamente el destino oficial en el navegador.
+    const request = runCommand(args, { timeout: 15 * 60_000 })
+    try {
+      if (typeof openExternal === 'function') await openExternal(AUTH_DEVICE_URL)
+    } catch {
+      // El proceso de gh terminará por timeout; se consume su rechazo para no
+      // dejar una promesa sin manejar después de informar el fallo del navegador.
+      void request.catch(() => {})
+      throw new Error(
+        `No se pudo abrir el navegador. Abre manualmente: ${AUTH_DEVICE_URL}`,
+      )
+    }
+    return request
+  }
+
   async function loginWeb() {
     if (loginPromise) return loginPromise
     loginPromise = (async () => {
@@ -282,7 +302,7 @@ function createGitHubWorkspace({
       } catch {
         // La primera conexión usa HTTPS; no crea ni sube claves SSH.
       }
-      await runCommand(
+      await runBrowserAuth(
         [
           'auth',
           'login',
@@ -294,7 +314,6 @@ function createGitHubWorkspace({
           '--web',
           '--clipboard',
         ],
-        { timeout: 15 * 60_000 },
       )
       authCache = null
       authCheckedAt = 0
@@ -320,7 +339,7 @@ function createGitHubWorkspace({
     if (!current.authenticated) {
       throw new Error('No hay una cuenta activa para reautenticar.')
     }
-    await runCommand(
+    await runBrowserAuth(
       [
         'auth',
         'refresh',
@@ -328,7 +347,6 @@ function createGitHubWorkspace({
         'github.com',
         '--clipboard',
       ],
-      { timeout: 15 * 60_000 },
     )
     authCache = null
     authCheckedAt = 0

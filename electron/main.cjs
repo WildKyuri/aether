@@ -472,6 +472,7 @@ const gitWorkspace = createGitWorkspace({
 const githubWorkspace = createGitHubWorkspace({
   readConfig: readConfigFile,
   writeConfig,
+  openExternal: (url) => shell.openExternal(url),
   validateNote: (rel) => {
     if (!/\.md$/i.test(rel)) throw new Error('Solo se pueden vincular notas Markdown.')
     const file = vault.abs(rel)

@@ -32,18 +32,18 @@ El proyecto no incluye el vault. Por defecto busca `~/all-in/obsidian`; se cambi
 Los binarios publicados están en [GitHub Releases](https://github.com/WildKyuri/aether/releases). El AppImage supera el límite de 100 MB para archivos normales del repositorio, por lo que se adjunta a la release correspondiente y no se versiona dentro de `release/`.
 
 ```bash
-npm run pack         # release/Aether-0.1.7-x86_64.AppImage
+npm run pack         # release/Aether-0.1.8-x86_64.AppImage
 npm run pack:dir     # solo release/linux-unpacked/ (prueba rápida)
 ```
 
 El AppImage es autocontenido: no necesita Node ni `node_modules` en la máquina destino. Se copia, se le da permiso de ejecución y se abre.
 
 ```bash
-chmod +x Aether-0.1.7-x86_64.AppImage
-./Aether-0.1.7-x86_64.AppImage
+chmod +x Aether-0.1.8-x86_64.AppImage
+./Aether-0.1.8-x86_64.AppImage
 ```
 
-Si el sistema no tiene FUSE: `./Aether-0.1.7-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
+Si el sistema no tiene FUSE: `./Aether-0.1.8-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
 ### Icono y lanzador
 
@@ -75,8 +75,8 @@ electron-builder necesita crear enlaces simbólicos para el icono del AppImage. 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
-npm version patch --no-git-tag-version   # 0.1.6 → 0.1.7
-npm run pack                             # Aether-0.1.7-x86_64.AppImage
+npm version patch --no-git-tag-version   # 0.1.7 → 0.1.8
+npm run pack                             # Aether-0.1.8-x86_64.AppImage
 ```
 
 Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.
@@ -134,7 +134,7 @@ Sección `#git` del dock (grupo 0 y `Ctrl+7`), organizada en **Locales**, **GitH
 - Una nota vinculada muestra una tarjeta **Git** en su aside, fuera del banner, con un botón para abrir el proyecto sin duplicar sus fuentes.
 - **Abrir terminal** reutiliza la sesión `main`: si ya está viva, envía `cd` a la carpeta del repositorio local; si no, la inicia ahí. Solo acepta rutas absolutas registradas.
 - Todo es de solo lectura. La fuente local ejecuta consultas Git con `GIT_OPTIONAL_LOCKS=0`; la remota ejecuta `gh auth status` y `gh api` con prompts desactivados. No hace commit, push, checkout, clone ni operaciones de escritura en GitHub.
-- Aether reutiliza la autenticación de `gh` del sistema. **Iniciar sesión** o **Cambiar sesión** permanece disponible: permite activar otra cuenta guardada con `gh auth switch`, añadir una mediante `gh auth login --web --clipboard` o reautenticar la activa con `gh auth refresh --clipboard`. Aether no recibe ni almacena tokens; si falta el ejecutable, solo muestra la instrucción para instalar GitHub CLI.
+- Aether reutiliza la autenticación de `gh` del sistema. **Iniciar sesión** o **Cambiar sesión** permanece disponible: permite activar otra cuenta guardada con `gh auth switch`, añadir una mediante `gh auth login --web --clipboard` o reautenticar la activa con `gh auth refresh --clipboard`. Como `gh` corre sin TTY, Aether abre explícitamente `https://github.com/login/device`; GitHub CLI copia el código temporal y administra la credencial. Aether no recibe ni almacena tokens; si falta el ejecutable, solo muestra la instrucción para instalar GitHub CLI.
 - Accesos: `Ctrl+Shift+G` (configurable), la acción **Abrir Git Workspace** de la paleta y el dock. Los servicios viven en `electron/git-workspace.cjs` y `electron/github-workspace.cjs`; la pantalla, en `src/screens/GitWorkspace.jsx`.
 
 ## Buscador
