@@ -4,6 +4,8 @@ Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailw
 
 La app lee el vault como fuente principal de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes, una sección de Manuales editables, una terminal integrada con PTY real (en el dock y en cada nota) y un Git Workspace de solo lectura para repositorios locales y remotos de GitHub. Escribe `Tareas.md` (marcar, añadir y editar tareas, incluida la creación de materias desde el formulario), `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h) y las notas nuevas creadas desde la paleta. La creación y la papelera operan directamente sobre el vault sin iniciar Obsidian; la edición de contenido se hace en Obsidian o en la terminal.
 
+El watcher solo refresca la interfaz por cambios que Aether consume: Markdown, imágenes, vídeos, PDF y directorios. Archivos auxiliares como `.blackboard` se ignoran para que dibujar en Obsidian no haga parpadear Aether.
+
 El lector renderiza Markdown, callouts, columnas, tablas con la alineación declarada, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`. La sección **Manuales** guarda instructivos propios de Aether —también en `aether.json`— que se crean, editan y eliminan desde la app sin tocar el vault. Se pueden abrir varias instancias a la vez, cada una con su ventana y sus terminales.
 
 ## Instalar
@@ -30,18 +32,18 @@ El proyecto no incluye el vault. Por defecto busca `~/all-in/obsidian`; se cambi
 Los binarios publicados están en [GitHub Releases](https://github.com/WildKyuri/aether/releases). El AppImage supera el límite de 100 MB para archivos normales del repositorio, por lo que se adjunta a la release correspondiente y no se versiona dentro de `release/`.
 
 ```bash
-npm run pack         # release/Aether-0.1.6-x86_64.AppImage
+npm run pack         # release/Aether-0.1.7-x86_64.AppImage
 npm run pack:dir     # solo release/linux-unpacked/ (prueba rápida)
 ```
 
 El AppImage es autocontenido: no necesita Node ni `node_modules` en la máquina destino. Se copia, se le da permiso de ejecución y se abre.
 
 ```bash
-chmod +x Aether-0.1.6-x86_64.AppImage
-./Aether-0.1.6-x86_64.AppImage
+chmod +x Aether-0.1.7-x86_64.AppImage
+./Aether-0.1.7-x86_64.AppImage
 ```
 
-Si el sistema no tiene FUSE: `./Aether-0.1.6-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
+Si el sistema no tiene FUSE: `./Aether-0.1.7-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
 ### Icono y lanzador
 
@@ -73,8 +75,8 @@ electron-builder necesita crear enlaces simbólicos para el icono del AppImage. 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
-npm version patch --no-git-tag-version   # 0.1.5 → 0.1.6
-npm run pack                             # Aether-0.1.6-x86_64.AppImage
+npm version patch --no-git-tag-version   # 0.1.6 → 0.1.7
+npm run pack                             # Aether-0.1.7-x86_64.AppImage
 ```
 
 Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.

@@ -922,16 +922,25 @@ function watchVault() {
       watchTimer = setTimeout(async () => {
         const changes = [...pendingVaultChanges]
         pendingVaultChanges.clear()
+        let relevantChanges = []
         try {
-          for (const changed of changes) await vault.update(changed)
+          for (const changed of changes) {
+            const result = await vault.update(changed)
+            if (result?.reason !== 'ignored') relevantChanges.push(changed)
+          }
         } catch (error) {
           console.error('Actualización incremental del vault:', error.message)
           vault.invalidate()
+          // Si no se pudo clasificar el lote, se notifica completo para no ocultar
+          // un cambio válido de Markdown, imagen, vídeo, PDF o directorio.
+          relevantChanges = changes
         }
-        if (win && !win.isDestroyed()) {
-          win.webContents.send('vault:changed', changes.at(-1) || '')
+        if (relevantChanges.length && win && !win.isDestroyed()) {
+          win.webContents.send('vault:changed', relevantChanges.at(-1) || '')
         }
-        if (changes.some((name) => name === 'Tareas.md' || name.endsWith('/Tareas.md'))) {
+        if (
+          relevantChanges.some((name) => name === 'Tareas.md' || name.endsWith('/Tareas.md'))
+        ) {
           sweepTasks()
         }
       }, 280)
