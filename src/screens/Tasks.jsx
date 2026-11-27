@@ -35,6 +35,7 @@ const PRIOS = [
   { v: 'baja', l: 'Baja' },
 ]
 const TIPOS = ['Tarea', 'Examen', 'Proyecto', 'Lectura', 'Práctica']
+const ADD_MATERIA = '__aether_add_materia__'
 
 function Select({ value, onChange, options, width = 'w-[118px]', icon: Icon }) {
   return (
@@ -286,6 +287,8 @@ export default function Tasks({ module, onNavigate }) {
   const [busy, setBusy] = useState(null)
   const [text, setText] = useState('')
   const [materia, setMateria] = useState('General')
+  const [materiaDraft, setMateriaDraft] = useState('')
+  const [addingMateria, setAddingMateria] = useState(false)
   const [fecha, setFecha] = useState(() => toISO(new Date()))
   const [prio, setPrio] = useState('media')
   const [tipo, setTipo] = useState('Tarea')
@@ -309,6 +312,15 @@ export default function Tasks({ module, onNavigate }) {
     for (const t of tasks) set.set(t.materia, (set.get(t.materia) || 0) + 1)
     return [...set.entries()].sort((a, b) => b[1] - a[1])
   }, [tasks])
+
+  const materiaOptions = useMemo(() => {
+    const names = materias.map(([name]) => name)
+    if (materia && !names.includes(materia)) names.unshift(materia)
+    return [
+      ...names.map((name) => ({ v: name, l: name })),
+      { v: ADD_MATERIA, l: 'Añadir materia…' },
+    ]
+  }, [materia, materias])
 
   const visible = useMemo(() => {
     if (filter === 'todas') return tasks
@@ -370,6 +382,23 @@ export default function Tasks({ module, onNavigate }) {
     } finally {
       setAdding(false)
     }
+  }
+
+  const chooseMateria = (value) => {
+    if (value === ADD_MATERIA) {
+      setMateriaDraft('')
+      setAddingMateria(true)
+      return
+    }
+    setMateria(value)
+  }
+
+  const saveMateria = () => {
+    const value = materiaDraft.trim()
+    if (!value) return
+    setMateria(value)
+    setAddingMateria(false)
+    setMateriaDraft('')
   }
 
   const openNote = () => data?.rel && onNavigate(`nota/${data.rel}`)
@@ -456,13 +485,55 @@ export default function Tasks({ module, onNavigate }) {
           className="min-w-0 flex-1 bg-transparent text-[12.5px] outline-none"
           style={{ userSelect: 'text' }}
         />
-        <Select
-          value={materia}
-          onChange={setMateria}
-          options={materias.map(([m]) => ({ v: m, l: m }))}
-          width="w-[136px]"
-          icon={Tag}
-        />
+        {addingMateria ? (
+          <div className="flex w-[190px] items-center gap-1 rounded-lg border border-accent/30 bg-white/[0.06] p-1 pl-2.5">
+            <Tag size={12} className="shrink-0 text-accent/70" />
+            <input
+              autoFocus
+              value={materiaDraft}
+              onChange={(event) => setMateriaDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  saveMateria()
+                } else if (event.key === 'Escape') {
+                  event.preventDefault()
+                  setAddingMateria(false)
+                  setMateriaDraft('')
+                }
+              }}
+              placeholder="Nueva materia"
+              aria-label="Nombre de la nueva materia"
+              className="min-w-0 flex-1 bg-transparent text-[11.5px] text-white/85 outline-none"
+            />
+            <button
+              onClick={saveMateria}
+              disabled={!materiaDraft.trim()}
+              aria-label="Añadir materia"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-accent text-ink transition-all hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Check size={11} strokeWidth={3} />
+            </button>
+            <button
+              onClick={() => {
+                setAddingMateria(false)
+                setMateriaDraft('')
+              }}
+              aria-label="Cancelar nueva materia"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-white/45 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <X size={11} />
+            </button>
+          </div>
+        ) : (
+          <Select
+            value={materia}
+            onChange={chooseMateria}
+            options={materiaOptions}
+            width="w-[154px]"
+            icon={Tag}
+          />
+        )}
         <div className="relative w-[138px]">
           <CalendarDays size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-white/40" />
           <input
