@@ -141,7 +141,7 @@ function manualPrefs() {
 }
 
 function writeManualPrefs(input) {
-  return writeConfig({ manuals: sanitizeManuals(input), manualsVersion: 2 }).manuals
+  return writeConfig({ manuals: sanitizeManuals(input), manualsVersion: 3 }).manuals
 }
 
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.

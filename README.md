@@ -30,18 +30,18 @@ El proyecto no incluye el vault. Por defecto busca `~/all-in/obsidian`; se cambi
 Los binarios publicados están en [GitHub Releases](https://github.com/WildKyuri/aether/releases). El AppImage supera el límite de 100 MB para archivos normales del repositorio, por lo que se adjunta a la release correspondiente y no se versiona dentro de `release/`.
 
 ```bash
-npm run pack         # release/Aether-0.1.3-x86_64.AppImage
+npm run pack         # release/Aether-0.1.4-x86_64.AppImage
 npm run pack:dir     # solo release/linux-unpacked/ (prueba rápida)
 ```
 
 El AppImage es autocontenido: no necesita Node ni `node_modules` en la máquina destino. Se copia, se le da permiso de ejecución y se abre.
 
 ```bash
-chmod +x Aether-0.1.3-x86_64.AppImage
-./Aether-0.1.3-x86_64.AppImage
+chmod +x Aether-0.1.4-x86_64.AppImage
+./Aether-0.1.4-x86_64.AppImage
 ```
 
-Si el sistema no tiene FUSE: `./Aether-0.1.3-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
+Si el sistema no tiene FUSE: `./Aether-0.1.4-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
 ### Icono y lanzador
 
@@ -73,8 +73,8 @@ electron-builder necesita crear enlaces simbólicos para el icono del AppImage. 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
-npm version patch --no-git-tag-version   # 0.1.2 → 0.1.3
-npm run pack                             # Aether-0.1.3-x86_64.AppImage
+npm version patch --no-git-tag-version   # 0.1.3 → 0.1.4
+npm run pack                             # Aether-0.1.4-x86_64.AppImage
 ```
 
 Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.

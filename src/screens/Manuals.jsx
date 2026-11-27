@@ -172,10 +172,26 @@ export default function Manuals({ module }) {
       .get()
       .then((data) => {
         if (!alive) return
+        const storedVersion = Number(data?.manualsVersion) || 0
         let list = Array.isArray(data?.manuals) ? data.manuals : DEFAULT_MANUALS
-        if ((Number(data?.manualsVersion) || 0) < MANUALS_VERSION) {
+        if (storedVersion < 2) {
           const known = new Set(list.map((item) => item.id))
           list = [...list, ...EWW_MANUALS.filter((item) => !known.has(item.id))]
+        }
+        if (storedVersion < 3) {
+          list = list.map((item) =>
+            item.id === 'eww-neovim'
+              ? {
+                  ...item,
+                  body: item.body.replace(
+                    '| {{key:{}} | Símbolo anterior |',
+                    '| {{key:}}} | Símbolo anterior |',
+                  ),
+                }
+              : item,
+          )
+        }
+        if (storedVersion < MANUALS_VERSION) {
           settings.setManuals?.(list)?.catch?.(() => {})
         }
         setManuals(list)

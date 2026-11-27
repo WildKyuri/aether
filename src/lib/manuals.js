@@ -3,7 +3,7 @@
 // Los textos usan Markdown y se renderizan con el mismo motor que las notas.
 
 const SEEDED_AT = Date.parse('2026-11-26T12:00:00Z')
-export const MANUALS_VERSION = 2
+export const MANUALS_VERSION = 3
 
 const keycap = (value) => `{{key:${value}}}`
 const combo = (...keys) => keys.map(keycap).join(' + ')
@@ -127,7 +127,7 @@ export const EWW_MANUALS = [
       ]],
       ['Símbolos', [
         [['Space', 'A'], 'Outline lateral'],
-        [['{'], 'Símbolo anterior'],
+        [['}'], 'Símbolo anterior'],
         [['}'], 'Símbolo siguiente'],
       ]],
       ['Pestañas', [
@@ -320,12 +320,15 @@ const escapeHtml = (value = '') =>
 // Sintaxis propia de Manuales. Se transforma antes de pasar por el renderer
 // Markdown y DOMPurify, por lo que el texto escrito por el usuario sigue saneado.
 export function renderManualKeycaps(body = '') {
-  return String(body).replace(/\{\{key:([^}\n]{1,40})\}\}/g, (_match, raw) => {
+  const render = (raw) => {
     const value = raw.trim()
     const display = value.toLowerCase() === 'super' ? '⊞' : value
     const modifier = /^(super|ctrl|alt|shift|space|tab|enter|esc)$/i.test(value)
     return `<kbd class="manual-keycap${modifier ? ' manual-keycap-special' : ''}" title="${escapeHtml(value)}">${escapeHtml(display)}</kbd>`
-  })
+  }
+  return String(body)
+    .replace(/\{\{key:\}\}\}/g, () => render('}'))
+    .replace(/\{\{key:([^}\n]{1,40})\}\}/g, (_match, raw) => render(raw))
 }
 
 export const DEFAULT_MANUALS = [
