@@ -2004,7 +2004,8 @@ function GitHubWorkspace({
       )
       setAuthPanelOpen(false)
     } catch (reason) {
-      setError(reason.message || 'No se pudo completar el inicio de sesión con GitHub CLI.')
+      if (/cancelad/i.test(reason.message || '')) setNotice('Inicio de sesión cancelado.')
+      else setError(reason.message || 'No se pudo completar el inicio de sesión con GitHub CLI.')
     } finally {
       setBusy('')
     }
@@ -2042,7 +2043,8 @@ function GitHubWorkspace({
       )
       setAuthPanelOpen(false)
     } catch (reason) {
-      setError(reason.message || 'No se pudo reautenticar la cuenta de GitHub CLI.')
+      if (/cancelad/i.test(reason.message || '')) setNotice('Reautenticación cancelada.')
+      else setError(reason.message || 'No se pudo reautenticar la cuenta de GitHub CLI.')
     } finally {
       setBusy('')
     }
@@ -2061,6 +2063,23 @@ function GitHubWorkspace({
     } catch (reason) {
       setError(reason.message || 'No se pudo actualizar GitHub.')
     } finally {
+      setBusy('')
+    }
+  }
+
+  const cancelGitHubAuth = async () => {
+    setBusy('auth-cancel')
+    setError('')
+    setNotice('Cancelando autenticación…')
+    try {
+      const result = await api.cancelAuth()
+      if (!result?.cancelled) {
+        setNotice('No había una autenticación pendiente.')
+        setBusy('')
+      }
+    } catch (reason) {
+      setError(reason.message || 'No se pudo cancelar la autenticación.')
+      setNotice('')
       setBusy('')
     }
   }
@@ -2085,6 +2104,7 @@ function GitHubWorkspace({
 
   const auth = catalog.auth || {}
   const authInstructions = auth.instructions || []
+  const authPending = ['auth-login', 'auth-refresh', 'auth-cancel'].includes(busy)
 
   return (
     <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-[5.5%] pb-[112px] pt-1">
@@ -2194,6 +2214,15 @@ function GitHubWorkspace({
                   Reautenticar cuenta activa
                 </ActionButton>
               )}
+              {authPending && (
+                <ActionButton
+                  onClick={cancelGitHubAuth}
+                  disabled={busy === 'auth-cancel'}
+                >
+                  <X size={12} />
+                  {busy === 'auth-cancel' ? 'Cancelando…' : 'Cancelar autenticación'}
+                </ActionButton>
+              )}
             </div>
           </div>
         </div>
@@ -2212,7 +2241,7 @@ function GitHubWorkspace({
                 : 'Aether no instala paquetes. Instala GitHub CLI y después vuelve a esta pantalla.'}
             </p>
             {auth.installed && (
-              <div className="mt-4 flex justify-center">
+              <div className="mt-4 flex justify-center gap-2">
                 <ActionButton onClick={startGitHubLogin} disabled={!!busy} primary>
                   {busy === 'auth-login' ? (
                     <LoaderCircle size={12} className="animate-spin" />
@@ -2221,6 +2250,15 @@ function GitHubWorkspace({
                   )}
                   {busy === 'auth-login' ? 'Esperando al navegador…' : 'Abrir inicio de sesión'}
                 </ActionButton>
+                {authPending && (
+                  <ActionButton
+                    onClick={cancelGitHubAuth}
+                    disabled={busy === 'auth-cancel'}
+                  >
+                    <X size={12} />
+                    {busy === 'auth-cancel' ? 'Cancelando…' : 'Cancelar'}
+                  </ActionButton>
+                )}
               </div>
             )}
             <div className="mt-4 space-y-2 text-left">

@@ -765,6 +765,7 @@ function registerIpc() {
   ipcMain.handle('github:auth-status', (_e, force) => githubWorkspace.authStatus(!!force))
   ipcMain.handle('github:login-web', () => githubWorkspace.loginWeb())
   ipcMain.handle('github:refresh-auth', () => githubWorkspace.refreshAuth())
+  ipcMain.handle('github:cancel-auth', () => githubWorkspace.cancelAuth())
   ipcMain.handle('github:switch-account', (_e, login) =>
     githubWorkspace.switchAccount(String(login || '')),
   )

@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('aether', {
     authStatus: (force) => ipcRenderer.invoke('github:auth-status', force),
     loginWeb: () => ipcRenderer.invoke('github:login-web'),
     refreshAuth: () => ipcRenderer.invoke('github:refresh-auth'),
+    cancelAuth: () => ipcRenderer.invoke('github:cancel-auth'),
     switchAccount: (login) => ipcRenderer.invoke('github:switch-account', login),
     catalog: () => ipcRenderer.invoke('github:catalog'),
     refresh: () => ipcRenderer.invoke('github:refresh'),

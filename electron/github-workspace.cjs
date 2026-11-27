@@ -100,10 +100,14 @@ async function runGh(args, options = {}) {
       timeout: options.timeout || 20_000,
       maxBuffer: options.maxBuffer || MAX_OUTPUT,
       windowsHide: true,
+      signal: options.signal,
       env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1' },
     })
     return result.stdout
   } catch (error) {
+    if (error.name === 'AbortError' || error.code === 'ABORT_ERR') {
+      throw new Error('Autenticación de GitHub cancelada.')
+    }
     if (options.allowFailure && error.stdout) return error.stdout
     const message = cleanText(error.stderr || error.message, 1400)
     throw new Error(message || 'GitHub CLI no pudo completar la consulta.')
@@ -152,6 +156,7 @@ function createGitHubWorkspace({
   let authCache = null
   let authCheckedAt = 0
   let loginPromise = null
+  let authController = null
   const responseCache = new Map()
 
   const readState = () => {
@@ -275,18 +280,33 @@ function createGitHubWorkspace({
     // `gh` sin TTY y con GH_PROMPT_DISABLED copia el código, pero no abre la
     // página aunque reciba `--web`. Se inicia primero para que prepare el
     // código y Aether abre explícitamente el destino oficial en el navegador.
-    const request = runCommand(args, { timeout: 15 * 60_000 })
+    const controller = new AbortController()
+    authController = controller
+    const request = runCommand(args, {
+      timeout: 15 * 60_000,
+      signal: controller.signal,
+    })
     try {
       if (typeof openExternal === 'function') await openExternal(AUTH_DEVICE_URL)
     } catch {
-      // El proceso de gh terminará por timeout; se consume su rechazo para no
-      // dejar una promesa sin manejar después de informar el fallo del navegador.
-      void request.catch(() => {})
+      controller.abort()
+      await request.catch(() => {})
       throw new Error(
         `No se pudo abrir el navegador. Abre manualmente: ${AUTH_DEVICE_URL}`,
       )
     }
-    return request
+    try {
+      return await request
+    } finally {
+      if (authController === controller) authController = null
+    }
+  }
+
+  function cancelAuth() {
+    if (!authController) return { ok: true, cancelled: false }
+    authController.abort()
+    authController = null
+    return { ok: true, cancelled: true }
   }
 
   async function loginWeb() {
@@ -735,6 +755,7 @@ function createGitHubWorkspace({
   return {
     authStatus,
     branches,
+    cancelAuth,
     catalog,
     changes,
     commit,
