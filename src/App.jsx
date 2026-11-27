@@ -227,7 +227,18 @@ export default function App() {
   const routeRef = useRef(route)
   const backRef = useRef([])
   const forwardRef = useRef([])
+  // Historial general: cualquier cambio de ruta (sección, carpeta, nota o
+  // visor). Alt+← / Alt+→ y los botones laterales del mouse lo recorren.
+  const backRoutesRef = useRef([])
+  const forwardRoutesRef = useRef([])
   routeRef.current = route
+
+  const rememberRoute = useCallback((hash) => {
+    const stack = backRoutesRef.current
+    if (stack[stack.length - 1] !== hash) stack.push(hash)
+    if (stack.length > 200) stack.shift()
+    forwardRoutesRef.current = []
+  }, [])
 
   const navigate = useCallback((target) => {
     const next = resolveTarget(target)
@@ -240,10 +251,11 @@ export default function App() {
       const stack = backRef.current
       if (stack[stack.length - 1] !== currentHash) stack.push(currentHash)
     }
+    rememberRoute(currentHash)
     forwardRef.current = []
     window.location.hash = nextHash
     setRoute(next)
-  }, [])
+  }, [rememberRoute])
 
   const openTerminalAt = useCallback(
     async (cwd) => {
@@ -273,6 +285,25 @@ export default function App() {
       const other = direction === 'back' ? forwardRef : backRef
       other.current.push(hashOf(current))
     }
+    // El salto también cuenta como navegación para el historial general.
+    rememberRoute(hashOf(current))
+    const next = parseHash(target)
+    window.location.hash = target
+    setRoute(next)
+    return true
+  }, [rememberRoute])
+
+  // Historial general de rutas. A diferencia del historial de notas, incluye
+  // secciones, carpetas y visores, y no toca Ctrl+← / Ctrl+→.
+  const goRouteHistory = useCallback((direction) => {
+    const source = direction === 'back' ? backRoutesRef : forwardRoutesRef
+    const target = source.current.pop()
+    if (!target) return false
+    const currentHash = hashOf(routeRef.current)
+    if (target === currentHash) return goRouteHistory(direction)
+    const other = direction === 'back' ? forwardRoutesRef : backRoutesRef
+    other.current.push(currentHash)
+    if (other.current.length > 200) other.current.shift()
     const next = parseHash(target)
     window.location.hash = target
     setRoute(next)
@@ -293,6 +324,35 @@ export default function App() {
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  // Botones laterales del mouse (DOM 3 = atrás, 4 = adelante). Se escuchan
+  // mouseup y auxclick porque el evento depende del backend; el sello evita
+  // navegar dos veces si ambos llegan por el mismo clic. El mousedown se
+  // cancela para que Chromium no ejecute además su propia navegación.
+  useEffect(() => {
+    let lastNav = 0
+    const onMouseNav = (event) => {
+      if (event.button !== 3 && event.button !== 4) return
+      if (settingsOpen || searchOpen || commandsOpen || splitPickerOpen) return
+      const now = performance.now()
+      if (now - lastNav < 350) return
+      lastNav = now
+      event.preventDefault()
+      goRouteHistory(event.button === 3 ? 'back' : 'forward')
+    }
+    const onMouseDown = (event) => {
+      if (event.button !== 3 && event.button !== 4) return
+      event.preventDefault()
+    }
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup', onMouseNav)
+    window.addEventListener('auxclick', onMouseNav)
+    return () => {
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup', onMouseNav)
+      window.removeEventListener('auxclick', onMouseNav)
+    }
+  }, [commandsOpen, goRouteHistory, searchOpen, settingsOpen, splitPickerOpen])
 
   const browse = route.view === 'browse'
   const browseTop = browse ? route.path.split('/')[0] : ''
@@ -467,6 +527,14 @@ export default function App() {
           tag === 'TEXTAREA' ||
           tag === 'SELECT' ||
           e.target?.isContentEditable
+        if (!typing && matches(e, shortcuts.navBack)) {
+          if (goRouteHistory('back')) e.preventDefault()
+          return
+        }
+        if (!typing && matches(e, shortcuts.navForward)) {
+          if (goRouteHistory('forward')) e.preventDefault()
+          return
+        }
         if (!typing && matches(e, shortcuts.historyBack)) {
           if (goHistory('back')) e.preventDefault()
           return
@@ -497,7 +565,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, noteFindOpen, presentationOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory])
+  }, [searchOpen, commandsOpen, splitPickerOpen, settingsOpen, focusMode, noteFindOpen, presentationOpen, shortcuts, noteMode, mediaView, mediaDir, route.id, activeModule.id, navigate, goHistory, goRouteHistory])
 
   // Ctrl+1…0: secciones del dock. Va en captura para funcionar también con el
   // foco dentro de la terminal, donde el resto de teclas pertenece al shell.

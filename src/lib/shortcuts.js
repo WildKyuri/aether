@@ -31,6 +31,20 @@ export const SHORTCUT_ACTIONS = [
     scope: 'global',
   },
   {
+    id: 'navBack',
+    label: 'Volver a la pantalla anterior',
+    where: 'Global, fuera de un campo',
+    def: 'Alt+ArrowLeft',
+    scope: 'global',
+  },
+  {
+    id: 'navForward',
+    label: 'Avanzar a la pantalla siguiente',
+    where: 'Global, fuera de un campo',
+    def: 'Alt+ArrowRight',
+    scope: 'global',
+  },
+  {
     id: 'historyBack',
     label: 'Nota anterior del historial',
     where: 'Global, fuera de un campo',

@@ -4,7 +4,7 @@ Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailw
 
 La app lee el vault como fuente principal de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes, una terminal integrada con PTY real (en el dock y en cada nota) y un Git Workspace de solo lectura para repositorios locales y remotos de GitHub. Escribe `Tareas.md` (marcar, añadir y editar tareas), `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h) y las notas nuevas creadas desde la paleta. La creación y la papelera operan directamente sobre el vault sin iniciar Obsidian; la edición de contenido se hace en Obsidian o en la terminal.
 
-El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Ctrl+←` y `Ctrl+→` recorren las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`.
+El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`.
 
 ## Instalar
 
@@ -178,7 +178,7 @@ Crear y mover a la papelera reproducen las reglas de `onew` y `odel` con formula
 
 ## Configuración
 
-El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración. Los catorce atajos editables incluyen búsqueda global/local, paleta, Git Workspace, historial, pantalla dividida, presentación, Focus, carrusel y terminal. Se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas.
+El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración. Los dieciséis atajos editables incluyen búsqueda global/local, paleta, Git Workspace, navegación general, historial de notas, pantalla dividida, presentación, Focus, carrusel y terminal. Se reasignan con clic y pulsación, con validación de duplicados y teclas reservadas.
 
 ## Rendimiento
 
@@ -228,6 +228,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `Ctrl+F` busca dentro de la nota o del panel activo; `Enter` avanza, `Shift+Enter` retrocede y `Esc` cierra la barra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - `Ctrl+Shift+G` abre Git Workspace; se puede reasignar en Configuración. Dentro de la terminal no se dispara.
+- `Alt+←` y `Alt+→` retroceden o avanzan por el historial general de pantallas: secciones, carpetas, notas y visores. Los botones laterales del mouse (atrás y adelante) hacen lo mismo.
 - `Ctrl+←` y `Ctrl+→` vuelven a la nota anterior o avanzan a la siguiente; solo guardan lecturas de notas, no carpetas ni visores.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - Pantalla dividida: `s` y luego `h`/`l` cambian de panel (la secuencia caduca en un segundo) y `Ctrl+W` cierra el panel activo.
