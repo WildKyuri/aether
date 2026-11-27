@@ -157,6 +157,8 @@ function createGitHubWorkspace({
   let authCheckedAt = 0
   let loginPromise = null
   let authController = null
+  let authOperationPending = false
+  let authCancelRequested = false
   const responseCache = new Map()
 
   const readState = () => {
@@ -277,6 +279,7 @@ function createGitHubWorkspace({
   }
 
   const runBrowserAuth = async (args) => {
+    if (authCancelRequested) throw new Error('Autenticación de GitHub cancelada.')
     // `gh` sin TTY y con GH_PROMPT_DISABLED copia el código, pero no abre la
     // página aunque reciba `--web`. Se inicia primero para que prepare el
     // código y Aether abre explícitamente el destino oficial en el navegador.
@@ -303,14 +306,17 @@ function createGitHubWorkspace({
   }
 
   function cancelAuth() {
-    if (!authController) return { ok: true, cancelled: false }
-    authController.abort()
-    authController = null
+    if (!authOperationPending && !authController) return { ok: true, cancelled: false }
+    authCancelRequested = true
+    if (authController) authController.abort()
     return { ok: true, cancelled: true }
   }
 
   async function loginWeb() {
     if (loginPromise) return loginPromise
+    if (authOperationPending) throw new Error('Ya hay una autenticación de GitHub en curso.')
+    authOperationPending = true
+    authCancelRequested = false
     loginPromise = (async () => {
       let protocol = 'https'
       try {
@@ -348,34 +354,46 @@ function createGitHubWorkspace({
       return await loginPromise
     } finally {
       loginPromise = null
+      authController = null
+      authOperationPending = false
+      authCancelRequested = false
     }
   }
 
   async function refreshAuth() {
-    const current = await authStatus(true)
-    if (!current.installed) {
-      throw new Error('GitHub CLI no está instalado.')
+    if (authOperationPending) throw new Error('Ya hay una autenticación de GitHub en curso.')
+    authOperationPending = true
+    authCancelRequested = false
+    try {
+      const current = await authStatus(true)
+      if (!current.installed) {
+        throw new Error('GitHub CLI no está instalado.')
+      }
+      if (!current.authenticated) {
+        throw new Error('No hay una cuenta activa para reautenticar.')
+      }
+      await runBrowserAuth(
+        [
+          'auth',
+          'refresh',
+          '--hostname',
+          'github.com',
+          '--clipboard',
+        ],
+      )
+      authCache = null
+      authCheckedAt = 0
+      responseCache.clear()
+      const auth = await authStatus(true)
+      if (!auth.authenticated) {
+        throw new Error('GitHub CLI terminó la reautenticación, pero la cuenta no quedó conectada.')
+      }
+      return auth
+    } finally {
+      authController = null
+      authOperationPending = false
+      authCancelRequested = false
     }
-    if (!current.authenticated) {
-      throw new Error('No hay una cuenta activa para reautenticar.')
-    }
-    await runBrowserAuth(
-      [
-        'auth',
-        'refresh',
-        '--hostname',
-        'github.com',
-        '--clipboard',
-      ],
-    )
-    authCache = null
-    authCheckedAt = 0
-    responseCache.clear()
-    const auth = await authStatus(true)
-    if (!auth.authenticated) {
-      throw new Error('GitHub CLI terminó la reautenticación, pero la cuenta no quedó conectada.')
-    }
-    return auth
   }
 
   async function switchAccount(loginInput) {

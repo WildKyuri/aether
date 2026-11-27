@@ -18,6 +18,7 @@ import {
   SquareTerminal,
   Unlink,
   WifiOff,
+  X,
 } from 'lucide-react'
 import Banner from '../components/Banner'
 import { Empty } from '../components/Empty'
