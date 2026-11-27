@@ -2,9 +2,9 @@
 
 Panel personal de escritorio para el vault de Obsidian. Electron + React + Tailwind, pensado para Arch + Hyprland.
 
-La app lee el vault como fuente principal de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes, una terminal integrada con PTY real (en el dock y en cada nota) y un Git Workspace de solo lectura para repositorios locales y remotos de GitHub. Escribe `Tareas.md` (marcar, añadir y editar tareas), `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h) y las notas nuevas creadas desde la paleta. La creación y la papelera operan directamente sobre el vault sin iniciar Obsidian; la edición de contenido se hace en Obsidian o en la terminal.
+La app lee el vault como fuente principal de datos: carrusel de carpetas numeradas, tablero de tareas, explorador de carpetas, bandeja, buscador, lector de notas, visor de PDF, visor de imágenes, una sección de Manuales editables, una terminal integrada con PTY real (en el dock y en cada nota) y un Git Workspace de solo lectura para repositorios locales y remotos de GitHub. Escribe `Tareas.md` (marcar, añadir y editar tareas), `_assets/aether/state/tareas.json` (hora de cada tarea completada, para borrarla a las 24 h) y las notas nuevas creadas desde la paleta. La creación y la papelera operan directamente sobre el vault sin iniciar Obsidian; la edición de contenido se hace en Obsidian o en la terminal.
 
-El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`.
+El lector renderiza Markdown, callouts, columnas, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`. La sección **Manuales** guarda instructivos propios de Aether —también en `aether.json`— que se crean, editan y eliminan desde la app sin tocar el vault. Se pueden abrir varias instancias a la vez, cada una con su ventana y sus terminales.
 
 ## Instalar
 
@@ -30,18 +30,18 @@ El proyecto no incluye el vault. Por defecto busca `~/all-in/obsidian`; se cambi
 Los binarios publicados están en [GitHub Releases](https://github.com/WildKyuri/aether/releases). El AppImage supera el límite de 100 MB para archivos normales del repositorio, por lo que se adjunta a la release correspondiente y no se versiona dentro de `release/`.
 
 ```bash
-npm run pack         # release/Aether-0.1.1-x86_64.AppImage
+npm run pack         # release/Aether-0.1.2-x86_64.AppImage
 npm run pack:dir     # solo release/linux-unpacked/ (prueba rápida)
 ```
 
 El AppImage es autocontenido: no necesita Node ni `node_modules` en la máquina destino. Se copia, se le da permiso de ejecución y se abre.
 
 ```bash
-chmod +x Aether-0.1.1-x86_64.AppImage
-./Aether-0.1.1-x86_64.AppImage
+chmod +x Aether-0.1.2-x86_64.AppImage
+./Aether-0.1.2-x86_64.AppImage
 ```
 
-Si el sistema no tiene FUSE: `./Aether-0.1.1-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
+Si el sistema no tiene FUSE: `./Aether-0.1.2-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
 ### Icono y lanzador
 
@@ -73,13 +73,23 @@ electron-builder necesita crear enlaces simbólicos para el icono del AppImage. 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
-npm version patch --no-git-tag-version   # 0.1.0 → 0.1.1
-npm run pack                             # Aether-0.1.1-x86_64.AppImage
+npm version patch --no-git-tag-version   # 0.1.1 → 0.1.2
+npm run pack                             # Aether-0.1.2-x86_64.AppImage
 ```
 
-Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Cierra la ventana antes de abrir el AppImage recién generado; la instancia abierta sigue con el código con el que se lanzó.
+Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.
 
 Para el desarrollo diario no hace falta el AppImage: `npm start` compila y abre el código actual, y `npm run dev` recarga con Vite.
+
+## Manuales
+
+La sección `#manuales` del dock (posición de Ventas y `Ctrl+5`) reúne instructivos propios de Aether, separados del vault. Cada manual tiene título y cuerpo Markdown; el cuerpo se renderiza con el mismo motor que las notas.
+
+- **Nuevo manual**, **Editar** y **Eliminar** —con confirmación— trabajan solo sobre la copia de Aether: no crean, modifican ni borran notas de Obsidian.
+- La primera vez se siembran seis manuales: primeros pasos, navegación e historial, búsqueda y reemplazo, lectura, terminal y Git, y configuración.
+- Se guardan en `manuals` de `~/.config/aether.json`. Si se eliminan todos, la lista queda vacía y no se vuelven a sembrar.
+- El filtro de la izquierda busca en el título y el cuerpo. `Esc` cierra el editor o cancela una eliminación sin salir de la sección.
+- La carpeta de Ventas sigue disponible dentro de `Uni`; solo cambió el acceso directo del dock.
 
 ## Terminal
 
@@ -105,7 +115,7 @@ Dos accesos, una misma implementación (PTY real con `node-pty` y xterm.js):
 
 ## Git Workspace
 
-Sección `#git` del dock (posición de Finanzas y `Ctrl+7`), organizada en **Locales**, **GitHub** y **Vinculados**. Cada repositorio ofrece **Proyectos**, **Historial** y **Cambios**.
+Sección `#git` del dock (grupo 0 y `Ctrl+7`), organizada en **Locales**, **GitHub** y **Vinculados**. Cada repositorio ofrece **Proyectos**, **Historial** y **Cambios**.
 
 - **Locales** trabaja solo con repositorios registrados o detectados dentro de carpetas autorizadas; no recorre el sistema. Muestra ruta, rama, último commit, estado, archivos modificados, worktrees, historial y diff.
 - **GitHub** usa `gh` y su API para listar los repositorios accesibles de la cuenta activa —públicos, privados y de organizaciones según sus permisos— sin clonarlos. Muestra metadatos, ramas, commits y diferencias por commit o archivo.
@@ -136,7 +146,7 @@ Sección `#git` del dock (posición de Finanzas y `Ctrl+7`), organizada en **Loc
 | **Reemplazar** | Vista previa por archivo y línea, con texto anterior/nuevo y selección individual | Exige una segunda confirmación y modifica solo las notas marcadas |
 
 - Los resultados de rutas se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
-- Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `Ventas`, `La IA`); el resto usa `carpeta/<ruta>`.
+- Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `La IA`); el resto usa `carpeta/<ruta>`.
 - Los vídeos no aparecen: todavía no tienen visor.
 - `vault.paths(q)` y `vault.textSearch(q)` viven en `electron/vault.cjs`; el segundo ejecuta ripgrep sin shell, limita la salida a 120 coincidencias y excluye `.obsidian`, `.trash`, `.stversions` y `node_modules`.
 - Dentro de una nota, `Ctrl+F` abre una barra local. Resalta sin modificar el DOM, muestra `actual/total`, usa `Enter` y `Shift+Enter` para avanzar o retroceder y `Esc` para cerrar sin salir del lector. En pantalla dividida busca en el panel activo.
@@ -191,7 +201,7 @@ El engranaje de la cabecera, o `Ctrl+,`, abre el modal de configuración. Los di
 
 **Terminal** tiene dos selectores: shell (`Automático`, `fish`, `bash`, `zsh` u `Otro…` con un comando libre, por ejemplo `/usr/bin/zsh -l`) y apariencia (`Automático`, foot, kitty, alacritty, ghostty o Aether). Los perfiles sin archivo aparecen como «sin configurar» y caen al tema de Aether. Debajo se muestra lo que está en uso: shell, perfil y fuente. Se guarda en `terminal: { shell, profile }` dentro de `~/.config/aether.json` y se aplica al abrir o reiniciar la terminal.
 
-Los fijos incluyen `Ctrl+1…9` y `Ctrl+0`: saltan a las secciones del dock en su orden (Inicio, Tareas, Uni, Dev, Ventas, Bandeja, Git, Terminal, La IA y Aprendido). Funcionan también con el foco en la terminal y no se pueden reasignar.
+Los fijos incluyen `Ctrl+1…9` y `Ctrl+0`: saltan a las secciones del dock en su orden (Inicio, Tareas, Uni, Dev, Manuales, Bandeja, Git, Terminal, La IA y Aprendido). Funcionan también con el foco en la terminal y no se pueden reasignar.
 
 El registro está en `src/lib/shortcuts.js` y el modal en `src/components/Settings.jsx`; las opciones futuras se añaden ahí. No hay menú de aplicación, así que la app no trae `Ctrl+Q`, `Ctrl+W`, `Ctrl+R` ni zoom por teclado.
 
@@ -228,7 +238,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `Ctrl+F` busca dentro de la nota o del panel activo; `Enter` avanza, `Shift+Enter` retrocede y `Esc` cierra la barra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - `Ctrl+Shift+G` abre Git Workspace; se puede reasignar en Configuración. Dentro de la terminal no se dispara.
-- `Alt+←` y `Alt+→` retroceden o avanzan por el historial general de pantallas: secciones, carpetas, notas y visores. Los botones laterales del mouse (atrás y adelante) hacen lo mismo.
+- `Alt+←` y `Alt+→` retroceden o avanzan por el historial general de pantallas: secciones, carpetas, el lector y visores. Varias lecturas consecutivas cuentan como una sola pantalla, así que alternar entre notas no obliga a repetir esos saltos para volver a la carpeta. Los botones laterales del mouse hacen lo mismo.
 - `Ctrl+←` y `Ctrl+→` vuelven a la nota anterior o avanzan a la siguiente; solo guardan lecturas de notas, no carpetas ni visores.
 - Tareas: `Enter` añade la tarea del campo inferior; al editar una fila, `Enter` guarda y `Esc` cancela.
 - Pantalla dividida: `s` y luego `h`/`l` cambian de panel (la secuencia caduca en un segundo) y `Ctrl+W` cierra el panel activo.
@@ -239,7 +249,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `F12` abre DevTools solo con `npm run dev`.
 - Dentro de la terminal, las teclas son del shell: los atajos globales quedan en pausa.
 - No hay menú de aplicación: no existen `Ctrl+Q`, `Ctrl+R` ni zoom por teclado.
-- Rutas directas: `#tareas`, `#uni`, `#bandeja`, `#git`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`, `#pdf/07%20Flores/Lotus.pdf`, `#imagen/22%20Dev/Electronica/04%20LabBoards/labboard_v3_36x36_exact.png`.
+- Rutas directas: `#manuales`, `#tareas`, `#uni`, `#bandeja`, `#git`, `#carpeta/12%20Unitec`, `#nota/Tareas.md`, `#pdf/07%20Flores/Lotus.pdf`, `#imagen/22%20Dev/Electronica/04%20LabBoards/labboard_v3_36x36_exact.png`.
 
 ## Dónde mirar
 
@@ -253,6 +263,8 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/lib/terminal.js`: sesiones PTY en el renderer, búfer de 200 KB y suscripciones.
 - `src/components/Terminal.jsx`: xterm.js sobre una sesión (`main` o `note`).
 - `src/screens/Terminal.jsx`: página de la terminal del dock.
+- `src/screens/Manuals.jsx`: lista, lector y editor de los manuales de Aether.
+- `src/lib/manuals.js`: manuales iniciales y generación de identificadores.
 - `src/screens/GitWorkspace.jsx`: Proyectos, Historial y Cambios de Git Workspace.
 - `src/components/GitHistoryGraph.jsx`: grafo de commits, referencias y carga incremental.
 - `src/components/GitDiffViewer.jsx`: diff lado a lado y unificado con números de línea.

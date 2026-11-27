@@ -112,5 +112,6 @@ contextBridge.exposeInMainWorld('aether', {
     setTerminal: (prefs) => ipcRenderer.invoke('settings:set-terminal', prefs),
     setAppearance: (prefs) => ipcRenderer.invoke('settings:set-appearance', prefs),
     setBookmarks: (bookmarks) => ipcRenderer.invoke('settings:set-bookmarks', bookmarks),
+    setManuals: (manuals) => ipcRenderer.invoke('settings:set-manuals', manuals),
   },
 })

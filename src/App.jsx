@@ -21,6 +21,7 @@ import Setup from './components/Setup'
 import { DEFAULT_SHORTCUTS, formatCombo, matches, resolveShortcuts } from './lib/shortcuts'
 import { DEFAULT_APPEARANCE, resolveAppearance } from './lib/appearance'
 import { readReadingPosition } from './lib/bookmarks'
+import { rememberGeneralRoute } from './lib/routeHistory'
 import { getSession, invalidateTerminalConfig, startSession, writeSession } from './lib/terminal'
 import Page from './components/Page'
 import { Empty, Loading } from './components/Empty'
@@ -38,6 +39,7 @@ const Pdf = lazy(() => import('./screens/Pdf'))
 const ImageViewer = lazy(() => import('./screens/Image'))
 const TerminalScreen = lazy(() => import('./screens/Terminal'))
 const GitWorkspace = lazy(() => import('./screens/GitWorkspace'))
+const Manuals = lazy(() => import('./screens/Manuals'))
 
 const safeDecode = (s) => {
   try {
@@ -227,17 +229,19 @@ export default function App() {
   const routeRef = useRef(route)
   const backRef = useRef([])
   const forwardRef = useRef([])
-  // Historial general: cualquier cambio de ruta (sección, carpeta, nota o
-  // visor). Alt+← / Alt+→ y los botones laterales del mouse lo recorren.
+  // Historial general de pantallas. Las notas consecutivas se agrupan para que
+  // Alt+← vuelva a la carpeta/sección anterior; Ctrl+←/→ conserva cada lectura.
   const backRoutesRef = useRef([])
   const forwardRoutesRef = useRef([])
   routeRef.current = route
 
-  const rememberRoute = useCallback((hash) => {
-    const stack = backRoutesRef.current
-    if (stack[stack.length - 1] !== hash) stack.push(hash)
-    if (stack.length > 200) stack.shift()
-    forwardRoutesRef.current = []
+  const rememberRoute = useCallback((currentHash, nextHash) => {
+    rememberGeneralRoute(
+      backRoutesRef.current,
+      forwardRoutesRef.current,
+      currentHash,
+      nextHash,
+    )
   }, [])
 
   const navigate = useCallback((target) => {
@@ -251,7 +255,7 @@ export default function App() {
       const stack = backRef.current
       if (stack[stack.length - 1] !== currentHash) stack.push(currentHash)
     }
-    rememberRoute(currentHash)
+    rememberRoute(currentHash, nextHash)
     forwardRef.current = []
     window.location.hash = nextHash
     setRoute(next)
@@ -285,8 +289,8 @@ export default function App() {
       const other = direction === 'back' ? forwardRef : backRef
       other.current.push(hashOf(current))
     }
-    // El salto también cuenta como navegación para el historial general.
-    rememberRoute(hashOf(current))
+    // El historial de pantalla agrupa los saltos entre notas.
+    rememberRoute(hashOf(current), target)
     const next = parseHash(target)
     window.location.hash = target
     setRoute(next)
@@ -572,6 +576,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (settingsOpen || searchOpen || commandsOpen || splitPickerOpen) return
+      if (document.querySelector('[data-aether-modal="1"]')) return
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code || '')
       if (!digit) return
@@ -741,6 +746,8 @@ export default function App() {
         )
       case 'inbox':
         return <Inbox module={activeModule} onOpenNote={(rel) => navigate(`nota/${rel}`)} />
+      case 'manuals':
+        return <Manuals module={activeModule} />
       case 'terminal':
         return <TerminalScreen />
       case 'git':
