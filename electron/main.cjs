@@ -141,7 +141,7 @@ function manualPrefs() {
 }
 
 function writeManualPrefs(input) {
-  return writeConfig({ manuals: sanitizeManuals(input) }).manuals
+  return writeConfig({ manuals: sanitizeManuals(input), manualsVersion: 2 }).manuals
 }
 
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.
@@ -841,6 +841,7 @@ function registerIpc() {
       appearance: appearancePrefs(),
       bookmarks: bookmarkPrefs(),
       manuals: manualPrefs(),
+      manualsVersion: Number(readConfigFile().manualsVersion) || 0,
       profiles: config.profiles,
       terminalActive: {
         profile: config.profile,

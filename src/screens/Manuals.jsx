@@ -3,7 +3,13 @@ import { BookOpen, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import Page from '../components/Page'
 import Banner from '../components/Banner'
 import { Empty, Loading } from '../components/Empty'
-import { DEFAULT_MANUALS, newManualId } from '../lib/manuals'
+import {
+  DEFAULT_MANUALS,
+  EWW_MANUALS,
+  MANUALS_VERSION,
+  newManualId,
+  renderManualKeycaps,
+} from '../lib/manuals'
 import { renderMarkdown } from '../lib/markdown'
 import { relativeTime } from '../lib/date'
 
@@ -11,6 +17,7 @@ const excerpt = (body = '') =>
   String(body)
     .replace(/^---[\s\S]*?---/, '')
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\{\{key:([^}\n]+)\}\}/g, '$1')
     .replace(/[#>*_`~]/g, ' ')
     .replace(/[[\]()!-]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -100,7 +107,7 @@ function ManualEditor({ draft, onCancel, onSave }) {
             <span className="mb-1.5 flex items-baseline justify-between text-[9.5px] font-bold uppercase tracking-[0.16em] text-white/35">
               Contenido
               <span className="font-normal normal-case tracking-normal text-white/25">
-                Markdown
+                Markdown · {'{{key:Ctrl}}'}
               </span>
             </span>
             <textarea
@@ -165,7 +172,12 @@ export default function Manuals({ module }) {
       .get()
       .then((data) => {
         if (!alive) return
-        const list = Array.isArray(data?.manuals) ? data.manuals : DEFAULT_MANUALS
+        let list = Array.isArray(data?.manuals) ? data.manuals : DEFAULT_MANUALS
+        if ((Number(data?.manualsVersion) || 0) < MANUALS_VERSION) {
+          const known = new Set(list.map((item) => item.id))
+          list = [...list, ...EWW_MANUALS.filter((item) => !known.has(item.id))]
+          settings.setManuals?.(list)?.catch?.(() => {})
+        }
         setManuals(list)
         setSelectedId((current) => current ?? list[0]?.id ?? null)
       })
@@ -216,7 +228,7 @@ export default function Manuals({ module }) {
     const controller = new AbortController()
     setHtml('')
     setRenderError(null)
-    renderMarkdown(selected.body, null, { signal: controller.signal })
+    renderMarkdown(renderManualKeycaps(selected.body), null, { signal: controller.signal })
       .then((value) => {
         if (!controller.signal.aborted) setHtml(value)
       })
@@ -420,7 +432,7 @@ export default function Manuals({ module }) {
                 {renderError ? (
                   <Empty>No se pudo mostrar el manual: {renderError.message}</Empty>
                 ) : html ? (
-                  <div className="md-body" dangerouslySetInnerHTML={{ __html: html }} />
+                  <div className="md-body manual-body" dangerouslySetInnerHTML={{ __html: html }} />
                 ) : selected.body.trim() ? (
                   <Loading label="Renderizando…" />
                 ) : (

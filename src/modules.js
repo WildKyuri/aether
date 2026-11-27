@@ -103,6 +103,8 @@ export const modules = [
     title: 'Manuales',
     icon: BookOpen,
     screen: 'manuals',
+    cover: 'instrucciones',
+    coverPos: '50% 50%',
     palette: ['#1a1012', '#7a3a3a', '#c07070'],
     crumb: ['Manuales'],
     group: 0,

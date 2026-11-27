@@ -501,6 +501,46 @@ body {
   color: rgba(248, 211, 189, 0.95);
 }
 
+/* Manuales: conserva la lectura Markdown de Aether y recupera las keycaps de
+   los cheatsheets de Eww. `{{key:Ctrl}}` se convierte en un <kbd> saneado. */
+.manual-body .manual-keycap {
+  display: inline-flex;
+  min-width: 1.9em;
+  min-height: 1.9em;
+  align-items: center;
+  justify-content: center;
+  margin: 0 0.08em;
+  padding: 0.14em 0.55em;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.105), rgba(255, 255, 255, 0.035)),
+    rgba(10, 9, 12, 0.72);
+  box-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: rgba(255, 249, 244, 0.92);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.76em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.08em;
+  white-space: nowrap;
+}
+
+.manual-body .manual-keycap-special {
+  border-color: color-mix(in srgb, var(--color-accent) 32%, transparent);
+  background:
+    linear-gradient(180deg, rgba(242, 181, 150, 0.15), rgba(242, 181, 150, 0.045)),
+    rgba(16, 11, 12, 0.76);
+  color: var(--color-accent-soft);
+}
+
+.manual-body table .manual-keycap {
+  font-size: 9.5px;
+}
+
 .md-body pre {
   margin: 0.9em 0;
   padding: 14px 16px;

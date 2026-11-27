@@ -30,18 +30,18 @@ El proyecto no incluye el vault. Por defecto busca `~/all-in/obsidian`; se cambi
 Los binarios publicados están en [GitHub Releases](https://github.com/WildKyuri/aether/releases). El AppImage supera el límite de 100 MB para archivos normales del repositorio, por lo que se adjunta a la release correspondiente y no se versiona dentro de `release/`.
 
 ```bash
-npm run pack         # release/Aether-0.1.2-x86_64.AppImage
+npm run pack         # release/Aether-0.1.3-x86_64.AppImage
 npm run pack:dir     # solo release/linux-unpacked/ (prueba rápida)
 ```
 
 El AppImage es autocontenido: no necesita Node ni `node_modules` en la máquina destino. Se copia, se le da permiso de ejecución y se abre.
 
 ```bash
-chmod +x Aether-0.1.2-x86_64.AppImage
-./Aether-0.1.2-x86_64.AppImage
+chmod +x Aether-0.1.3-x86_64.AppImage
+./Aether-0.1.3-x86_64.AppImage
 ```
 
-Si el sistema no tiene FUSE: `./Aether-0.1.2-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
+Si el sistema no tiene FUSE: `./Aether-0.1.3-x86_64.AppImage --appimage-extract-and-run`. El primer arranque pide el vault igual que `npm start`. `release/` y `node_modules/` están en `.gitignore`; no se comparten por git.
 
 ### Icono y lanzador
 
@@ -73,8 +73,8 @@ electron-builder necesita crear enlaces simbólicos para el icono del AppImage. 
 El nombre sale de `version` en `package.json`, así que dos builds seguidos sobrescriben el mismo archivo. Para conservar el anterior:
 
 ```bash
-npm version patch --no-git-tag-version   # 0.1.1 → 0.1.2
-npm run pack                             # Aether-0.1.2-x86_64.AppImage
+npm version patch --no-git-tag-version   # 0.1.2 → 0.1.3
+npm run pack                             # Aether-0.1.3-x86_64.AppImage
 ```
 
 Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.
@@ -86,7 +86,8 @@ Para el desarrollo diario no hace falta el AppImage: `npm start` compila y abre 
 La sección `#manuales` del dock (posición de Ventas y `Ctrl+5`) reúne instructivos propios de Aether, separados del vault. Cada manual tiene título y cuerpo Markdown; el cuerpo se renderiza con el mismo motor que las notas.
 
 - **Nuevo manual**, **Editar** y **Eliminar** —con confirmación— trabajan solo sobre la copia de Aether: no crean, modifican ni borran notas de Obsidian.
-- La primera vez se siembran seis manuales: primeros pasos, navegación e historial, búsqueda y reemplazo, lectura, terminal y Git, y configuración.
+- La primera vez se siembran diez manuales: seis de Aether y cuatro convertidos desde Eww —workspace, Neovim, comandos frecuentes de Linux y directorios de configuración—.
+- La sección usa `_assets/aether/covers/instrucciones.jpg` como portada. Los atajos de los cheatsheets conservan keycaps con el estilo de Aether; al editar se pueden crear con `{{key:Ctrl}}`.
 - Se guardan en `manuals` de `~/.config/aether.json`. Si se eliminan todos, la lista queda vacía y no se vuelven a sembrar.
 - El filtro de la izquierda busca en el título y el cuerpo. `Esc` cierra el editor o cancela una eliminación sin salir de la sección.
 - La carpeta de Ventas sigue disponible dentro de `Uni`; solo cambió el acceso directo del dock.
