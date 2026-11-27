@@ -664,9 +664,25 @@ body {
 }
 
 .md-body td {
+  text-align: left;
   padding: 7px 10px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055);
   vertical-align: top;
+}
+
+.md-body th[align="center"],
+.md-body td[align="center"] {
+  text-align: center;
+}
+
+.md-body th[align="right"],
+.md-body td[align="right"] {
+  text-align: right;
+}
+
+.md-body th[align="left"],
+.md-body td[align="left"] {
+  text-align: left;
 }
 
 .md-body tr:hover td {
