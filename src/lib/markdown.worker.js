@@ -19,9 +19,13 @@ const wikilink = {
     const match = /^(!?)\[\[([^\]\n]+)\]\]/.exec(source)
     if (!match) return undefined
     const [targetPart, aliasRaw] = match[2].split('|')
-    const [targetRaw, headingRaw] = targetPart.split('#')
-    const target = targetRaw.trim()
+    // La sección es todo lo que sigue al primer `#`; se toleran los `#` extra
+    // de enlaces como `[[###Encabezado]]`.
+    const cut = targetPart.indexOf('#')
+    const target = (cut >= 0 ? targetPart.slice(0, cut) : targetPart).trim()
     const alias = aliasRaw?.trim()
+    const heading =
+      cut >= 0 ? targetPart.slice(cut + 1).replace(/^#+/, '').trim() || null : null
     const isImage = IMAGE_RE.test(target)
     const isVideo = VIDEO_RE.test(target)
     return {
@@ -29,8 +33,10 @@ const wikilink = {
       raw: match[0],
       embed: match[1] === '!',
       target,
-      heading: headingRaw?.trim() || null,
-      text: alias || target,
+      heading,
+      // `[[#Sección]]` apunta a la misma nota: sin el título de la sección el
+      // enlace quedaría sin texto, como ocurre en un índice.
+      text: alias || target || heading || '',
       isImage,
       isVideo,
       width: isImage && alias && /^\d+$/.test(alias) ? alias : null,

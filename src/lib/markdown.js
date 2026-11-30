@@ -24,9 +24,12 @@ const wikilink = {
     if (!m) return
     const body = m[2]
     const [targetPart, aliasRaw] = body.split('|')
-    const [targetRaw, headingRaw] = targetPart.split('#')
-    const target = targetRaw.trim()
+    // La sección es todo lo que sigue al primer `#`; se toleran los `#` extra
+    // de enlaces como `[[###Encabezado]]`.
+    const cut = targetPart.indexOf('#')
+    const target = (cut >= 0 ? targetPart.slice(0, cut) : targetPart).trim()
     const alias = aliasRaw?.trim()
+    const heading = cut >= 0 ? targetPart.slice(cut + 1).replace(/^#+/, '').trim() || null : null
     const isImage = IMAGE_RE.test(target)
     const isVideo = VIDEO_RE.test(target)
     return {
@@ -34,8 +37,10 @@ const wikilink = {
       raw: m[0],
       embed: m[1] === '!',
       target,
-      heading: headingRaw?.trim() || null,
-      text: alias || target,
+      heading,
+      // `[[#Sección]]` apunta a la misma nota: sin el título de la sección el
+      // enlace quedaría sin texto, como ocurre en un índice.
+      text: alias || target || heading || '',
       isImage,
       isVideo,
       width: isImage && alias && /^\d+$/.test(alias) ? alias : null,
@@ -589,6 +594,7 @@ function finalizeMarkdown(html, math, assets, options) {
 
   for (const link of root.querySelectorAll('[data-wikilink]')) {
     const target = link.getAttribute('data-wikilink')
+    if (!target) continue
     const key = target.toLowerCase().replace(/\.md$/, '')
     if (!assets?.notes?.[key]) link.setAttribute('data-missing', '1')
   }

@@ -59,6 +59,68 @@ function stripLeadingTitle(body, title) {
   return clean(m[1]) === clean(title) ? body.slice(m[0].length) : body
 }
 
+// Enlaces como `[[Nota#Sección]]` abren otra nota; la sección se guarda aquí y
+// se aplica en cuanto su HTML está en el documento.
+const pendingAnchors = new Map()
+
+// Las imágenes y los diagramas de una nota cargan de forma diferida y cambian
+// la altura después del salto. Se centra el encabezado y se corrige mientras el
+// diseño se estabiliza; cualquier gesto del usuario cancela la corrección.
+function scrollToHeading(host, anchor) {
+  let container = host
+  while (container && container !== document.body) {
+    const style = window.getComputedStyle(container)
+    if (
+      /(auto|scroll)/.test(style.overflowY) &&
+      container.scrollHeight > container.clientHeight + 4
+    ) {
+      break
+    }
+    container = container.parentElement
+  }
+  if (container === document.body) container = null
+
+  let cancelled = false
+  const cancel = () => {
+    cancelled = true
+  }
+  const gestures = ['wheel', 'touchstart', 'keydown']
+  gestures.forEach((name) => window.addEventListener(name, cancel, { passive: true }))
+
+  const center = (behavior = 'smooth') => {
+    if (cancelled || !anchor.isConnected) return
+    const box = anchor.getBoundingClientRect()
+    const frame = container?.getBoundingClientRect()
+    const viewTop = frame ? frame.top : 0
+    const viewHeight = frame ? frame.height : window.innerHeight
+    const delta = box.top + box.height / 2 - (viewTop + viewHeight / 2)
+    if (Math.abs(delta) < 6) return
+    if (container) container.scrollTo({ top: container.scrollTop + delta, behavior })
+    else window.scrollBy({ top: delta, behavior })
+  }
+
+  center()
+  const article = anchor.closest('article') || host
+  const observer =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => center('auto'))
+      : null
+  observer?.observe(article)
+  const timers = [400, 1200].map((ms) =>
+    window.setTimeout(() => center('auto'), ms),
+  )
+  window.setTimeout(() => {
+    observer?.disconnect()
+    gestures.forEach((name) => window.removeEventListener(name, cancel))
+  }, 4000)
+  return () => {
+    cancelled = true
+    observer?.disconnect()
+    timers.forEach((id) => window.clearTimeout(id))
+    gestures.forEach((name) => window.removeEventListener(name, cancel))
+  }
+}
+
 function AsideCard({ title, children }) {
   return (
     <section className="glass rounded-2xl px-4 py-3.5">
@@ -557,6 +619,30 @@ export default function Note({
     if (secondaryBody) hydrateNote(secondaryArticleRef.current)
   }, [secondaryBody])
 
+  // Aplica la sección pedida por un enlace `[[Nota#Sección]]` cuando la nota
+  // destino ya está montada, en cualquiera de las dos mitades.
+  useEffect(() => {
+    if (!pendingAnchors.size) return undefined
+    const timer = window.setTimeout(() => {
+      const apply = (rel, article) => {
+        const heading = rel ? pendingAnchors.get(rel) : null
+        if (!heading || !article) return
+        const slug = slugify(heading)
+        const anchor =
+          article.querySelector(`#s-${slug}`) ||
+          [...article.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(
+            (item) => slugify(item.textContent) === slug,
+          )
+        if (!anchor) return
+        pendingAnchors.delete(rel)
+        scrollToHeading(article, anchor)
+      }
+      apply(data?.rel, articleRef.current)
+      apply(secondaryData?.rel, secondaryArticleRef.current)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [body, secondaryBody, data?.rel, secondaryData?.rel])
+
   // La paleta consulta esta función al crear un marcador: lee el contenedor
   // visible y el último encabezado que quedó por encima del pliegue.
   useEffect(() => {
@@ -693,15 +779,31 @@ export default function Note({
     const heading = link.getAttribute('data-heading')
     const key = target.toLowerCase().replace(/\.md$/, '')
     const found = assets?.notes?.[key] || assets?.notes?.[key.replace(/\s+/g, ' ')]
-    const sameNote = key === note.name.toLowerCase() || key === note.title.toLowerCase()
+    // `[[#Sección]]` no lleva destino: siempre apunta a la nota abierta.
+    const sameNote =
+      !target ||
+      found === note.rel ||
+      key === note.name.toLowerCase() ||
+      key === note.title.toLowerCase()
     if (sameNote && heading) {
-      event.currentTarget
-        .querySelector(`#s-${slugify(heading)}`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const host = event.currentTarget
+      const slug = slugify(heading)
+      const anchor =
+        host.querySelector(`#s-${slug}`) ||
+        [...host.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(
+          (item) => slugify(item.textContent) === slug,
+        )
+      if (!anchor) {
+        notify(`No se encontró la sección «${heading}»`, 'error')
+        return
+      }
+      scrollToHeading(host, anchor)
       return
     }
-    if (found) openNote(found)
-    else notify(`No se encontró «${target}» en el vault`, 'error')
+    if (found) {
+      if (heading) pendingAnchors.set(found, heading)
+      openNote(found)
+    } else notify(`No se encontró «${target}» en el vault`, 'error')
   }
 
   const tags = (Array.isArray(data.fm?.tags) ? data.fm.tags : data.fm?.tags ? [data.fm.tags] : []).filter(
