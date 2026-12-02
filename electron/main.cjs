@@ -603,6 +603,7 @@ function registerIpc() {
   ipcMain.handle('vault:add-task', (_e, task) => vault.addTask(task))
   ipcMain.handle('vault:toggle-task', (_e, line, done, expect) => vault.toggleTask(line, done, expect))
   ipcMain.handle('vault:update-task', (_e, line, patch) => vault.updateTask(line, patch))
+  ipcMain.handle('vault:remove-task-materia', (_e, materia) => vault.removeTaskMateria(materia))
   ipcMain.handle('vault:inbox', () => vault.inboxNotes())
   ipcMain.handle('vault:covers', () => vault.coverMap())
   ipcMain.handle('vault:assets', () => vault.assetMap())

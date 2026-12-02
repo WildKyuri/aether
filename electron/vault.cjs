@@ -1098,6 +1098,31 @@ async function updateTask(line, patch = {}) {
   return tasks()
 }
 
+async function removeTaskMateria(materia) {
+  const target = cleanField(materia)
+  if (!target || target === 'General') throw new Error('No se puede eliminar la materia General')
+
+  const rel = await tasksFile()
+  if (!rel) throw new Error('No existe Tareas.md')
+  const absolute = abs(rel)
+  const raw = await fsp.readFile(absolute, 'utf8')
+  const lines = raw.split(/\r?\n/)
+  const matching = parseTasks(raw).filter((task) => task.materia === target)
+
+  if (!matching.length) return { ...(await tasks()), updated: 0 }
+
+  for (const task of matching) {
+    const i = task.line - 1
+    const next = rewriteTaskLine(lines[i], { materia: 'General' })
+    if (!next) throw new Error('No se pudo leer una tarea de la materia')
+    lines[i] = next
+  }
+
+  await writeAtomic(absolute, lines.join('\n'))
+  await update(rel)
+  return { ...(await tasks()), updated: matching.length }
+}
+
 async function overview(sections = []) {
   const index = await walkIndex()
   const t = await tasks()
@@ -1375,6 +1400,7 @@ module.exports = {
   addTask,
   toggleTask,
   updateTask,
+  removeTaskMateria,
   sweepTasks,
   overview,
   inboxNotes,

@@ -36,6 +36,11 @@ const PRIOS = [
 ]
 const TIPOS = ['Tarea', 'Examen', 'Proyecto', 'Lectura', 'Práctica']
 const ADD_MATERIA = '__aether_add_materia__'
+const TYPE_TONES = {
+  Tarea: 'text-sky-300/85',
+  Proyecto: 'text-violet-300/85',
+  Examen: 'text-orange-300/90',
+}
 
 function Select({ value, onChange, options, width = 'w-[118px]', icon: Icon }) {
   return (
@@ -206,7 +211,7 @@ function TaskRow({
             {task.materia}
           </span>
           <span className="text-white/20">·</span>
-          <span>{task.tipo}</span>
+          <span className={`font-medium ${TYPE_TONES[task.tipo] || 'text-white/40'}`}>{task.tipo}</span>
           {due && (
             <>
               <span className="text-white/20">·</span>
@@ -298,6 +303,7 @@ export default function Tasks({ module, onNavigate }) {
   const [showAllBacklog, setShowAllBacklog] = useState(false)
   const [editingLine, setEditingLine] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [removingMateria, setRemovingMateria] = useState(null)
 
   const now = useNow(60000)
   const today = useMemo(() => new Date(), [])
@@ -399,6 +405,31 @@ export default function Tasks({ module, onNavigate }) {
     setMateria(value)
     setAddingMateria(false)
     setMateriaDraft('')
+  }
+
+  const removeMateria = async (name, count) => {
+    if (
+      removingMateria ||
+      !window.confirm(
+        `¿Eliminar la materia "${name}"? Sus ${count} ${count === 1 ? 'actividad pasará' : 'actividades pasarán'} a General.`,
+      )
+    ) {
+      return
+    }
+    setRemovingMateria(name)
+    try {
+      const res = await vault.removeTaskMateria(name)
+      setTasks(res.tasks)
+      if (materia === name) setMateria('General')
+      if (filter === name) setFilter('todas')
+      notify(
+        `${name} eliminada; ${res.updated} ${res.updated === 1 ? 'actividad reasignada' : 'actividades reasignadas'} a General`,
+      )
+    } catch (error) {
+      notify(`No se pudo eliminar la materia: ${error.message}`, 'error')
+    } finally {
+      setRemovingMateria(null)
+    }
   }
 
   const openNote = () => data?.rel && onNavigate(`nota/${data.rel}`)
@@ -582,9 +613,37 @@ export default function Tasks({ module, onNavigate }) {
         </Chip>
         <span className="mx-1 h-4 w-px bg-white/10" />
         {materias.slice(0, 7).map(([m, n]) => (
-          <Chip key={m} size="sm" active={filter === m} count={n} onClick={() => setFilter(filter === m ? 'todas' : m)}>
-            {m}
-          </Chip>
+          <div key={m} className="relative shrink-0">
+            <Chip
+              size="sm"
+              active={filter === m}
+              count={n}
+              onClick={() => setFilter(filter === m ? 'todas' : m)}
+              className={m === 'General' ? '' : 'pr-7'}
+            >
+              {m}
+            </Chip>
+            {m !== 'General' && (
+              <button
+                type="button"
+                onClick={() => removeMateria(m, n)}
+                disabled={removingMateria === m}
+                aria-label={`Eliminar materia ${m}`}
+                title={`Eliminar ${m} y reasignar sus actividades a General`}
+                className={`absolute right-1.5 top-1/2 grid h-4 w-4 -translate-y-1/2 place-items-center rounded-full transition-colors disabled:opacity-35 ${
+                  filter === m
+                    ? 'text-ink/55 hover:bg-black/10 hover:text-ink'
+                    : 'text-white/30 hover:bg-white/10 hover:text-white/75'
+                }`}
+              >
+                {removingMateria === m ? (
+                  <Loader2 size={8} className="animate-spin" />
+                ) : (
+                  <X size={9} strokeWidth={2.4} />
+                )}
+              </button>
+            )}
+          </div>
         ))}
       </div>
 

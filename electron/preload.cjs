@@ -16,6 +16,7 @@ const vault = {
   addTask: (task) => ipcRenderer.invoke('vault:add-task', task),
   toggleTask: (line, done, expect) => ipcRenderer.invoke('vault:toggle-task', line, done, expect),
   updateTask: (line, patch) => ipcRenderer.invoke('vault:update-task', line, patch),
+  removeTaskMateria: (materia) => ipcRenderer.invoke('vault:remove-task-materia', materia),
   inbox: () => ipcRenderer.invoke('vault:inbox'),
   covers: () => ipcRenderer.invoke('vault:covers'),
   assets: () => ipcRenderer.invoke('vault:assets'),
