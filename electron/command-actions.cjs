@@ -240,7 +240,7 @@ async function exportPdf(rel, options = {}) {
   }
 }
 
-async function walkFolders() {
+async function walkEntries(includeFiles = false) {
   const rows = [{ rel: '.', name: 'Raíz del vault', parent: null }]
   async function walk(absolute, rel) {
     let entries
@@ -250,24 +250,31 @@ async function walkFolders() {
       return
     }
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.isSymbolicLink() || CREATE_SKIP.has(entry.name)) continue
+      if (CREATE_SKIP.has(entry.name) || entry.name.includes('\\')) continue
+      const isFolder = entry.isDirectory()
+      if (!isFolder && !(includeFiles && entry.isFile())) continue
       const childRel = rel === '.' ? entry.name : `${rel}/${entry.name}`
       rows.push({
         rel: childRel,
         name: entry.name,
         parent: rel,
+        isFolder,
       })
-      await walk(path.join(absolute, entry.name), childRel)
+      if (isFolder) await walk(path.join(absolute, entry.name), childRel)
     }
   }
   await walk(vault.ROOT, '.')
   return rows
 }
 
-async function listFolders(query = '') {
+async function searchEntries(query = '', { includeFiles = false, moving = '' } = {}) {
   const q = fold(String(query).trim())
-  const rows = await walkFolders()
+  const rows = await walkEntries(includeFiles)
   return rows
+    .filter(({ rel }) => {
+      if (includeFiles) return rel !== '.'
+      return !moving || (rel !== path.posix.dirname(moving) && rel !== moving && !rel.startsWith(`${moving}/`))
+    })
     .map((item) => ({ item, score: q ? matchScore(item, q) : 0 }))
     .filter(({ score }) => score >= 0)
     .sort((a, b) => {
@@ -281,6 +288,9 @@ async function listFolders(query = '') {
     .slice(0, 100)
     .map(({ item }) => item)
 }
+
+const listFolders = (query, moving) => searchEntries(query, { moving })
+const listRelocatable = (query) => searchEntries(query, { includeFiles: true })
 
 async function walkDeletable() {
   const rows = []
@@ -406,10 +416,68 @@ async function trashFile(rel) {
   }
 }
 
+function relocationSegments(rel) {
+  if (typeof rel !== 'string' || /[\0\\]/.test(rel)) throw new Error('Ruta no válida.')
+  const segments = rel.split('/')
+  if (segments.some((part) => !part || part === '.' || part === '..' || CREATE_SKIP.has(part))) {
+    throw new Error('Elige una ruta dentro del vault y fuera de sus carpetas internas.')
+  }
+  return segments
+}
+
+async function relocateEntry(rel, { folder, name } = {}) {
+  if (mutationRunning) throw new Error('Ya hay una modificación del vault en curso.')
+  const segments = relocationSegments(rel)
+  const source = vault.abs(rel)
+  const moving = folder !== undefined && name === undefined
+  const renaming = name !== undefined && folder === undefined
+  if (!moving && !renaming) throw new Error('Elige una carpeta de destino o un nombre nuevo.')
+  const targetFolder = moving ? folder : path.posix.dirname(rel)
+  if (targetFolder !== '.') relocationSegments(targetFolder)
+  const targetName = renaming ? (typeof name === 'string' ? name.trim() : '') : segments.at(-1)
+  if (relocationSegments(targetName).length !== 1) {
+    throw new Error('El nombre nuevo no puede contener separadores de ruta.')
+  }
+
+  const stat = fs.lstatSync(source, { throwIfNoEntry: false })
+  if (!stat || !(stat.isFile() || stat.isDirectory())) {
+    throw new Error('El origen ya no es un archivo o una carpeta válida del vault.')
+  }
+  const parent = requireExistingFolder(targetFolder === '.' ? '' : targetFolder).absolute
+  const realRoot = fs.realpathSync(vault.ROOT)
+  if (fs.realpathSync(source) !== path.join(realRoot, rel) ||
+      fs.realpathSync(parent) !== path.join(realRoot, targetFolder)) {
+    throw new Error('No se puede operar a través de enlaces simbólicos.')
+  }
+  const destinationRel = path.posix.join(targetFolder, targetName)
+  if (destinationRel === rel) throw new Error('El origen y el destino son iguales.')
+  if (destinationRel.startsWith(`${rel}/`)) {
+    throw new Error('No puedes mover una carpeta dentro de sí misma.')
+  }
+  const destination = path.join(parent, targetName)
+  if (fs.lstatSync(destination, { throwIfNoEntry: false })) {
+    throw new Error(`Ya existe un archivo o carpeta en ${destinationRel}.`)
+  }
+  const mv = which('mv')
+  if (!mv) throw new Error('No se encontró el comando mv.')
+
+  mutationRunning = true
+  try {
+    // rename() de Node permite sobrescribir; mv protege también si aparece un destino después de validar.
+    await run(mv, ['--update=none-fail', '--no-copy', '-T', '--', source, destination])
+    vault.invalidate()
+    return { rel: destinationRel }
+  } finally {
+    mutationRunning = false
+  }
+}
+
 module.exports = {
   createNote,
   exportPdf,
   listDeletable,
   listFolders,
+  listRelocatable,
+  relocateEntry,
   trashFile,
 }

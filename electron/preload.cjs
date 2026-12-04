@@ -103,7 +103,9 @@ contextBridge.exposeInMainWorld('aether', {
   },
   commands: {
     exportPdf: (rel, options) => ipcRenderer.invoke('commands:export-pdf', rel, options),
-    listFolders: (query) => ipcRenderer.invoke('commands:list-folders', query),
+    listFolders: (query, moving) => ipcRenderer.invoke('commands:list-folders', query, moving),
+    listRelocatable: (query) => ipcRenderer.invoke('commands:list-relocatable', query),
+    relocateEntry: (rel, options) => ipcRenderer.invoke('commands:relocate-entry', rel, options),
     listDeletable: (query) => ipcRenderer.invoke('commands:list-deletable', query),
     createNote: (folder, name) => ipcRenderer.invoke('commands:create-note', folder, name),
     trashFile: (rel) => ipcRenderer.invoke('commands:trash-file', rel),

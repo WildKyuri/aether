@@ -865,6 +865,25 @@ export default function App() {
             onAddBookmark={addBookmark}
             onOpenBookmark={openBookmark}
             onDeleteBookmark={removeBookmark}
+            onRelocate={(from, to) => {
+              const movedPath = (rel) =>
+                rel === from || rel?.startsWith(`${from}/`) ? `${to}${rel.slice(from.length)}` : rel
+              setSplitRel(movedPath)
+              const current = routeRef.current
+              if (current.view === 'module') {
+                if (current.id !== route.id || current.sub !== route.sub) return
+                if (noteRel && movedPath(noteRel) !== noteRel) {
+                  navigate({ view: 'note', path: movedPath(noteRel) })
+                } else if (activeModule.screen === 'browse') {
+                  const { folder } = activeModule
+                  const sub = current.sub
+                  const rel = !sub ? folder : sub === folder || sub.startsWith(`${folder}/`) ? sub : `${folder}/${sub}`
+                  if (movedPath(rel) !== rel) navigate({ view: 'browse', path: movedPath(rel) })
+                }
+              } else if (movedPath(current.path) !== current.path) {
+                navigate({ ...current, path: movedPath(current.path) })
+              }
+            }}
             onNavigate={(target) => {
               navigate(target)
               setCommandsOpen(false)

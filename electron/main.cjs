@@ -820,9 +820,18 @@ function registerIpc() {
   ipcMain.handle('commands:export-pdf', (_e, rel, options) =>
     commandActions.exportPdf(rel, options || {}),
   )
-  ipcMain.handle('commands:list-folders', (_e, query) =>
-    commandActions.listFolders(query),
+  ipcMain.handle('commands:list-folders', (_e, query, moving) =>
+    commandActions.listFolders(query, moving),
   )
+  ipcMain.handle('commands:list-relocatable', (_e, query) => commandActions.listRelocatable(query))
+  ipcMain.handle('commands:relocate-entry', async (_e, rel, options) => {
+    const result = await commandActions.relocateEntry(rel, options)
+    // Entrega primero la ruta nueva para que una vista abierta deje de solicitar la anterior.
+    setImmediate(() => {
+      if (win && !win.isDestroyed()) win.webContents.send('vault:changed', '*')
+    })
+    return result
+  })
   ipcMain.handle('commands:list-deletable', (_e, query) =>
     commandActions.listDeletable(query),
   )

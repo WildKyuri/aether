@@ -15,6 +15,7 @@ import {
   FolderOpen,
   GitBranch,
   LoaderCircle,
+  Pencil,
   Search,
   Trash2,
   TriangleAlert,
@@ -38,6 +39,24 @@ const ACTIONS = [
     mode: 'folders',
     operation: 'create',
     keywords: 'crear nueva nota onew carpeta obsidian',
+  },
+  {
+    id: 'rename-entry',
+    label: 'Renombrar archivo o carpeta',
+    detail: 'Elige un elemento y escribe su nuevo nombre',
+    icon: Pencil,
+    mode: 'entries',
+    operation: 'rename',
+    keywords: 'renombrar cambiar nombre nota archivo carpeta',
+  },
+  {
+    id: 'move-entry',
+    label: 'Mover archivo o carpeta',
+    detail: 'Elige un elemento y su carpeta de destino',
+    icon: FolderOpen,
+    mode: 'entries',
+    operation: 'move',
+    keywords: 'mover trasladar nota archivo carpeta',
   },
   {
     id: 'delete-note',
@@ -161,6 +180,7 @@ export default function CommandPalette({
   onOpenBookmark,
   onDeleteBookmark,
   onNavigate,
+  onRelocate,
 }) {
   const [mode, setMode] = useState('commands')
   const [operation, setOperation] = useState(null)
@@ -170,10 +190,12 @@ export default function CommandPalette({
   const [files, setFiles] = useState([])
   const [selectedFolder, setSelectedFolder] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [selectedEntry, setSelectedEntry] = useState(null)
   const [cursor, setCursor] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState(null)
   const inputRef = useRef(null)
+  const confirmRelocationRef = useRef(null)
 
   const reset = useCallback(() => {
     setMode('commands')
@@ -184,6 +206,7 @@ export default function CommandPalette({
     setFiles([])
     setSelectedFolder(null)
     setPendingDelete(null)
+    setSelectedEntry(null)
     setCursor(0)
     setBusy(false)
     setMessage(null)
@@ -235,15 +258,18 @@ export default function CommandPalette({
     }
   }, [open, mode, query])
 
+  const movingRel = operation === 'move' ? selectedEntry?.rel : undefined
   useEffect(() => {
-    if (!open || (mode !== 'folders' && mode !== 'delete')) return
+    if (!open || !['folders', 'delete', 'entries'].includes(mode)) return
     let alive = true
     const id = window.setTimeout(() => {
       setBusy(true)
       const request =
         mode === 'folders'
-          ? window.aether.commands.listFolders(query.trim())
-          : window.aether.commands.listDeletable(query.trim())
+          ? window.aether.commands.listFolders(query.trim(), movingRel)
+          : mode === 'entries'
+            ? window.aether.commands.listRelocatable(query.trim())
+            : window.aether.commands.listDeletable(query.trim())
       Promise.resolve(request)
         .then((result) => {
           if (!alive) return
@@ -265,7 +291,7 @@ export default function CommandPalette({
       alive = false
       window.clearTimeout(id)
     }
-  }, [open, mode, query])
+  }, [open, mode, query, movingRel])
 
   const list =
     mode === 'commands'
@@ -274,7 +300,7 @@ export default function CommandPalette({
         ? notes
         : mode === 'folders'
           ? folders
-          : mode === 'delete'
+          : mode === 'delete' || mode === 'entries'
             ? files
             : mode === 'bookmarks'
               ? filteredBookmarks
@@ -351,6 +377,7 @@ export default function CommandPalette({
       if (command.mode) {
         setMode(command.mode)
         setOperation(command.operation)
+        if (command.mode === 'entries') setFiles([])
         setQuery('')
         setCursor(0)
         setMessage(null)
@@ -414,6 +441,30 @@ export default function CommandPalette({
     }
   }, [busy, pendingDelete])
 
+  const renaming = mode === 'rename'
+  const confirmingMove = mode === 'confirm-move'
+  const relocating = renaming || confirmingMove
+  const targetName = renaming ? query.trim() : selectedEntry?.name
+  const targetFolder = renaming ? selectedEntry?.parent : selectedFolder?.rel
+  const targetPath = targetFolder && targetFolder !== '.' ? `${targetFolder}/${targetName}` : targetName
+  const relocate = useCallback(async () => {
+    if (busy || !selectedEntry || !targetName || targetPath === selectedEntry.rel) return
+    setBusy(true)
+    setMessage({ type: 'busy', text: `${renaming ? 'Renombrando' : 'Moviendo'} ${selectedEntry.name}…` })
+    try {
+      const options = renaming ? { name: targetName } : { folder: targetFolder }
+      const result = await window.aether.commands.relocateEntry(selectedEntry.rel, options)
+      reset()
+      setMessage({ type: 'ok', text: `${renaming ? 'Renombrado' : 'Movido'}: ${result.rel}` })
+      onRelocate?.(selectedEntry.rel, result.rel)
+      window.setTimeout(() => inputRef.current?.focus(), 0)
+    } catch (error) {
+      setMessage({ type: 'error', text: error?.message || 'No se pudo cambiar la ruta.' })
+    } finally {
+      setBusy(false)
+    }
+  }, [busy, onRelocate, renaming, reset, selectedEntry, targetFolder, targetName, targetPath])
+
   const goBack = useCallback(() => {
     if (busy) return
     if (mode === 'create') {
@@ -422,6 +473,14 @@ export default function CommandPalette({
     } else if (mode === 'confirm-delete') {
       setMode('delete')
       setPendingDelete(null)
+    } else if (mode === 'confirm-move') {
+      setMode('folders')
+      setSelectedFolder(null)
+      setFolders([])
+    } else if (mode === 'rename' || (mode === 'folders' && operation === 'move')) {
+      setMode('entries')
+      setSelectedEntry(null)
+      setFiles([])
     } else {
       setMode('commands')
       setOperation(null)
@@ -430,7 +489,7 @@ export default function CommandPalette({
     setCursor(0)
     setMessage(null)
     window.setTimeout(() => inputRef.current?.focus(), 0)
-  }, [busy, mode])
+  }, [busy, mode, operation])
 
   const choose = useCallback(
     (item) => {
@@ -438,10 +497,25 @@ export default function CommandPalette({
       else if (mode === 'notes' && item) runOnNote(operation, item.rel)
       else if (mode === 'folders' && item) {
         setSelectedFolder(item)
-        setMode('create')
+        setMode(operation === 'move' ? 'confirm-move' : 'create')
         setQuery('')
         setMessage(null)
-        window.setTimeout(() => inputRef.current?.focus(), 0)
+        if (operation !== 'move') window.setTimeout(() => inputRef.current?.focus(), 0)
+      } else if (mode === 'entries' && item) {
+        setSelectedEntry(item)
+        setMode(operation === 'rename' ? 'rename' : 'folders')
+        setQuery(operation === 'rename' ? item.name : '')
+        setFolders([])
+        setMessage(null)
+        window.setTimeout(() => {
+          const input = inputRef.current
+          if (!input) return
+          input.focus()
+          if (operation === 'rename') {
+            const dot = item.name.lastIndexOf('.')
+            input.setSelectionRange(0, !item.isFolder && dot > 0 ? dot : item.name.length)
+          }
+        }, 0)
       } else if (mode === 'delete' && item) {
         setPendingDelete(item)
         setMode('confirm-delete')
@@ -467,6 +541,7 @@ export default function CommandPalette({
   useEffect(() => {
     if (!open) return
     const onKey = (event) => {
+      if (event.isComposing) return
       if (event.key === 'Escape') {
         event.preventDefault()
         if (mode === 'confirm-delete') goBack()
@@ -480,12 +555,17 @@ export default function CommandPalette({
       } else if (event.key === 'Enter' && !busy && mode === 'create') {
         event.preventDefault()
         createNote()
+      } else if (event.key === 'Enter' && relocating) {
+        if (!busy && (event.target === inputRef.current || event.target === confirmRelocationRef.current)) {
+          event.preventDefault()
+          relocate()
+        }
       } else if (event.key === 'Enter' && !busy && mode !== 'confirm-delete') {
         event.preventDefault()
         choose(list[cursor])
       } else if (
         event.key === 'Backspace' &&
-        ['notes', 'folders', 'delete', 'create', 'bookmarks'].includes(mode) &&
+        ['notes', 'folders', 'delete', 'create', 'bookmarks', 'entries', 'rename', 'confirm-move'].includes(mode) &&
         !query
       ) {
         event.preventDefault()
@@ -494,28 +574,35 @@ export default function CommandPalette({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, choose, createNote, cursor, goBack, list, mode, onClose, open, query])
+  }, [busy, choose, createNote, cursor, goBack, list, mode, onClose, open, query, relocate, relocating])
 
   if (!open) return null
 
-  const pickerTitle =
-    mode === 'bookmarks'
-      ? operation === 'bookmark-delete'
-        ? 'Elige el marcador que se eliminará'
-        : 'Elige un marcador'
-      : mode === 'folders'
-        ? 'Elige la carpeta de la nota nueva'
-        : mode === 'create'
-          ? `Crear en ${selectedFolder?.rel === '.' ? 'la raíz del vault' : selectedFolder?.rel}`
-          : mode === 'delete'
-            ? 'Elige el archivo que se moverá a .trash'
-            : mode === 'confirm-delete'
-              ? 'Confirmar movimiento a .trash'
-              : operation === 'copy'
-                ? 'Elegir nota para copiar'
-                : operation === 'open-aether'
-                  ? 'Elegir nota para abrir'
-                  : 'Elegir nota para exportar'
+  const pickerTitle = {
+    entries: 'Elige un archivo o una carpeta',
+    rename: `Renombrar: ${selectedEntry?.rel}`,
+    'confirm-move': `Mover: ${selectedEntry?.rel}`,
+    bookmarks: operation === 'bookmark-delete' ? 'Elige el marcador que se eliminará' : 'Elige un marcador',
+    folders: operation === 'move' ? `Elige el destino de ${selectedEntry?.name}` : 'Elige la carpeta de la nota nueva',
+    create: `Crear en ${selectedFolder?.rel === '.' ? 'la raíz del vault' : selectedFolder?.rel}`,
+    delete: 'Elige el archivo que se moverá a .trash',
+    'confirm-delete': 'Confirmar movimiento a .trash',
+    notes: {
+      copy: 'Elegir nota para copiar',
+      'open-aether': 'Elegir nota para abrir',
+    }[operation] || 'Elegir nota para exportar',
+  }[mode]
+  const placeholder = {
+    commands: 'Escribe un comando…',
+    bookmarks: 'Busca un marcador por nota, encabezado o ruta…',
+    folders: 'Busca una carpeta por nombre o ruta…',
+    create: 'Nombre de la nota…',
+    rename: 'Nombre nuevo…',
+    entries: 'Busca un archivo o una carpeta por nombre o ruta…',
+    delete: 'Busca un archivo por nombre o ruta…',
+    'confirm-move': targetPath,
+    'confirm-delete': pendingDelete?.rel,
+  }[mode] || 'Busca una nota por nombre o ruta…'
 
   return (
     <div
@@ -543,27 +630,17 @@ export default function CommandPalette({
           <input
             ref={inputRef}
             value={query}
-            disabled={mode === 'confirm-delete' || (busy && message?.type === 'busy')}
+            disabled={mode === 'confirm-delete' || confirmingMove || (!renaming && busy && message?.type === 'busy')}
+            readOnly={renaming && busy}
             onChange={(event) => {
               setQuery(event.target.value)
               setCursor(0)
               setMessage(null)
+              if (mode === 'entries') setFiles([])
+              if (mode === 'folders' && operation === 'move') setFolders([])
             }}
-            placeholder={
-              mode === 'commands'
-                ? 'Escribe un comando…'
-                : mode === 'bookmarks'
-                  ? 'Busca un marcador por nota, encabezado o ruta…'
-                  : mode === 'folders'
-                    ? 'Busca una carpeta por nombre o ruta…'
-                    : mode === 'create'
-                      ? 'Nombre de la nota…'
-                      : mode === 'delete'
-                        ? 'Busca un archivo por nombre o ruta…'
-                        : mode === 'confirm-delete'
-                          ? pendingDelete?.rel || ''
-                          : 'Busca una nota por nombre o ruta…'
-            }
+            placeholder={placeholder}
+            aria-label={renaming ? 'Nombre nuevo' : undefined}
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30 disabled:opacity-45"
             style={{ userSelect: 'text' }}
           />
@@ -579,7 +656,23 @@ export default function CommandPalette({
         )}
 
         <div className="max-h-[54vh] min-h-[180px] overflow-y-auto p-1.5">
-          {mode === 'create' ? (
+          {relocating ? (
+            <div className="flex min-h-[180px] flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="break-all text-[12.5px] font-semibold text-white/90">
+                {targetName ? `Destino: ${targetPath}` : 'Escribe el nombre nuevo.'}
+              </p>
+              <p className="text-[10.5px] text-white/45">Los enlaces y marcadores existentes no se actualizarán.</p>
+              <button
+                ref={confirmRelocationRef}
+                autoFocus={confirmingMove}
+                onClick={relocate}
+                disabled={busy || !targetName || targetPath === selectedEntry?.rel}
+                className="rounded-lg border border-accent/30 bg-accent/15 px-4 py-2 text-[11px] font-semibold text-accent hover:bg-accent/20 disabled:opacity-35"
+              >
+                {renaming ? 'Confirmar nombre nuevo' : 'Confirmar movimiento'}
+              </button>
+            </div>
+          ) : mode === 'create' ? (
             <div className="flex min-h-[180px] flex-col items-center justify-center gap-4 px-6 text-center">
               <div className="grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04]">
                 <FilePlus2 size={18} className="text-accent/80" />
@@ -639,7 +732,7 @@ export default function CommandPalette({
                   ? operation === 'bookmark-delete'
                     ? Trash2
                     : Bookmark
-                  : mode === 'folders'
+                  : mode === 'folders' || item.isFolder
                     ? Folder
                     : mode === 'delete'
                       ? Trash2
@@ -675,10 +768,8 @@ export default function CommandPalette({
                         : item.detail
                       : mode === 'bookmarks'
                         ? [item.heading, item.rel].filter(Boolean).join(' · ')
-                        : mode === 'folders'
-                          ? item.rel === '.'
-                            ? 'Crear directamente en la raíz'
-                            : item.rel
+                         : mode === 'folders' || mode === 'entries'
+                           ? item.rel === '.' ? 'Raíz del vault' : item.rel
                           : item.dir === '.'
                             ? 'raíz del vault'
                             : item.dir}
@@ -691,7 +782,7 @@ export default function CommandPalette({
             )
           })}
 
-          {!busy && !['create', 'confirm-delete'].includes(mode) && list.length === 0 && (
+          {!busy && !relocating && !['create', 'confirm-delete'].includes(mode) && list.length === 0 && (
             <div className="grid min-h-[180px] place-items-center text-center text-[12px] text-white/35">
               <div>
                 <Search size={18} className="mx-auto mb-2 text-white/25" />
@@ -722,25 +813,24 @@ export default function CommandPalette({
               </p>
             ) : (
               <span>
-                {mode === 'commands'
-                  ? `${commands.length} comandos`
-                  : mode === 'bookmarks'
-                    ? `${filteredBookmarks.length} marcadores`
-                    : mode === 'folders'
-                      ? `${folders.length} carpetas`
-                      : mode === 'delete'
-                        ? `${files.length} archivos`
-                        : mode === 'create'
-                          ? 'La extensión .md es opcional'
-                          : mode === 'confirm-delete'
-                            ? 'Confirmación obligatoria'
-                            : `${notes.length} notas`}
+                {{
+                  commands: `${commands.length} comandos`,
+                  bookmarks: `${filteredBookmarks.length} marcadores`,
+                  folders: `${folders.length} carpetas`,
+                  entries: `${files.length} rutas`,
+                  delete: `${files.length} archivos`,
+                  create: 'La extensión .md es opcional',
+                  'confirm-delete': 'Confirmación obligatoria',
+                  rename: 'Confirma para aplicar el cambio',
+                  'confirm-move': 'Confirma para aplicar el cambio',
+                  notes: `${notes.length} notas`,
+                }[mode]}
               </span>
             )}
           </div>
           <span className="flex shrink-0 items-center gap-2">
             {mode !== 'commands' && <span>Retroceso volver</span>}
-            {!['create', 'confirm-delete'].includes(mode) && <span>↑↓ mover</span>}
+            {!relocating && !['create', 'confirm-delete'].includes(mode) && <span>↑↓ mover</span>}
             {mode !== 'confirm-delete' && <span>Enter ejecutar</span>}
           </span>
         </div>
