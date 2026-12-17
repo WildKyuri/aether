@@ -150,19 +150,20 @@ Sección `#git` del dock (grupo 0 y `Ctrl+7`), organizada en **Locales**, **GitH
 
 ## Buscador
 
-`Ctrl+K` (o `/` fuera de un campo) abre un modal con cuatro modos; `Tab` y `Shift+Tab` recorren las pestañas.
+`Ctrl+K` (o `/` fuera de un campo) abre un modal con cinco modos; `Tab` y `Shift+Tab` recorren las pestañas.
 
 | Modo | Qué busca | Acción |
 | --- | --- | --- |
 | **Notas** | Notas por nombre o ruta; sin consulta muestra las recientes | Abre la nota |
 | **Rutas** | Carpetas, PDF e imágenes por nombre y ruta; la consulta vacía lista las carpetas de la raíz | Abre la carpeta en su sección o el archivo en su visor |
+| **Imágenes y PDF** | Solo imágenes y PDF por nombre o ruta; sin consulta pide escribir | Abre el archivo en su visor |
 | **Texto** | Contenido literal de todos los Markdown mediante `rg --json`, sin distinguir mayúsculas; muestra nota, línea y fragmento | Abre la nota y continúa la misma búsqueda dentro de ella |
 | **Reemplazar** | Vista previa por archivo y línea, con texto anterior/nuevo y selección individual | Exige una segunda confirmación y modifica solo las notas marcadas |
 
-- Los resultados de rutas se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
+- Los resultados de rutas e imágenes/PDF se agrupan en carpetas y archivos, con su ubicación y el tamaño del archivo.
 - Una carpeta hereda la sección del dock si pertenece a su rama (`Uni`, `Dev`, `La IA`); el resto usa `carpeta/<ruta>`.
 - Los vídeos no aparecen: todavía no tienen visor.
-- `vault.paths(q)` y `vault.textSearch(q)` viven en `electron/vault.cjs`; el segundo ejecuta ripgrep sin shell, limita la salida a 120 coincidencias y excluye `.obsidian`, `.trash`, `.stversions` y `node_modules`.
+- `vault.paths(q)` y `vault.textSearch(q)` viven en `electron/vault.cjs`; el segundo ejecuta ripgrep sin shell, limita la salida a 120 coincidencias y excluye `.obsidian`, `.trash`, `.stversions` y `node_modules`. El modo Imágenes y PDF reutiliza `vault.paths(q)` y muestra solo sus archivos.
 - Dentro de una nota, `Ctrl+F` abre una barra local. Resalta sin modificar el DOM, muestra `actual/total`, usa `Enter` y `Shift+Enter` para avanzar o retroceder y `Esc` para cerrar sin salir del lector. En pantalla dividida busca en el panel activo.
 - El reemplazo global es literal e insensible a mayúsculas, admite reemplazo vacío, limita la operación a 100 notas y revierte los archivos ya escritos si una escritura posterior falla.
 
@@ -248,7 +249,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 
 - `←` `→` cambian de tarjeta en el carrusel; `Enter` abre la tarjeta activa.
 - `Esc` cierra la búsqueda, vuelve de la nota a su sección, de un visor a su carpeta y de ahí a Inicio.
-- `Ctrl+K` o `/` abren la búsqueda global; dentro, `Tab` cambia entre Notas, Rutas, Texto y Reemplazar. Los tres primeros usan `↑` `↓` y `Enter`; Reemplazar usa selección y doble confirmación.
+- `Ctrl+K` o `/` abren la búsqueda global; dentro, `Tab` cambia entre Notas, Rutas, Imágenes y PDF, Texto y Reemplazar. Salvo Reemplazar, usan `↑` `↓` y `Enter`; Reemplazar usa selección y doble confirmación.
 - `Ctrl+F` busca dentro de la nota o del panel activo; `Enter` avanza, `Shift+Enter` retrocede y `Esc` cierra la barra.
 - `Ctrl+P` abre la paleta de comandos; se puede reasignar en Configuración.
 - `Ctrl+Shift+G` abre Git Workspace; se puede reasignar en Configuración. Dentro de la terminal no se dispara.
@@ -284,7 +285,7 @@ Equivalentes temporales: `AETHER_WEBGPU=vulkan npm start`, `AETHER_OZONE=x11 npm
 - `src/components/GitDiffViewer.jsx`: diff lado a lado y unificado con números de línea.
 - `src/lib/gitGraph.js`: cálculo de carriles exclusivamente desde hashes y padres reales.
 - `src/lib/gitDiff.js`: parser de parches Git para las dos vistas del diff.
-- `src/components/Search.jsx`: buscador global con Notas, Rutas, Texto y Reemplazar.
+- `src/components/Search.jsx`: buscador global con Notas, Rutas, Imágenes y PDF, Texto y Reemplazar.
 - `src/components/Presentation.jsx`: presentación Markdown por diapositivas.
 - `src/components/CommandPalette.jsx`: acciones sobre la nota actual o una nota elegida.
 - `src/screens/Pdf.jsx`: visor de PDF con el motor nativo de Chromium.

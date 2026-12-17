@@ -17,6 +17,7 @@ import { formatBytes } from '../lib/format'
 const MODES = [
   { id: 'notes', label: 'Notas', icon: FileText, action: 'Busca por nombre o ruta' },
   { id: 'paths', label: 'Rutas', icon: FolderOpen, action: 'Abre la carpeta o el archivo' },
+  { id: 'media', label: 'Imágenes y PDF', icon: FileImage, action: 'Busca imágenes y PDFs por nombre o ruta' },
   { id: 'text', label: 'Texto', icon: TextSearch, action: 'Busca con ripgrep dentro del vault' },
   { id: 'replace', label: 'Reemplazar', icon: ReplaceAll, action: 'Vista previa antes de modificar' },
 ]
@@ -66,6 +67,7 @@ export default function Search({
   const [query, setQuery] = useState('')
   const [results, setResults] = useState([])
   const [paths, setPaths] = useState({ folders: [], files: [] })
+  const [mediaResults, setMediaResults] = useState([])
   const [textResults, setTextResults] = useState([])
   const [replacement, setReplacement] = useState('')
   const [replaceFiles, setReplaceFiles] = useState([])
@@ -93,6 +95,7 @@ export default function Search({
     setQuery('')
     setResults([])
     setPaths({ folders: [], files: [] })
+    setMediaResults([])
     setTextResults([])
     setReplacement('')
     setReplaceFiles([])
@@ -141,6 +144,27 @@ export default function Search({
           .catch(() => alive && setPaths({ folders: [], files: [] }))
           .finally(() => alive && setBusy(false))
       }, q ? 160 : 0)
+    } else if (mode === 'media') {
+      if (!q) {
+        setMediaResults([])
+        setBusy(false)
+        return
+      }
+      setBusy(true)
+      id = window.setTimeout(() => {
+        Promise.resolve(vault.paths?.(q))
+          .then((r) => {
+            if (!alive) return
+            setMediaResults(r?.files || [])
+            setCursor(0)
+          })
+          .catch((reason) => {
+            if (!alive) return
+            setMediaResults([])
+            setError(reason?.message || 'No se pudieron buscar imágenes ni PDFs.')
+          })
+          .finally(() => alive && setBusy(false))
+      }, 160)
     } else if (mode === 'text') {
       if (q.length < 2) {
         setTextResults([])
@@ -231,6 +255,16 @@ export default function Search({
       }))
       return [...folders, ...files]
     }
+    if (mode === 'media') {
+      return mediaResults.map((f) => ({
+        ...f,
+        kind: f.kind,
+        route: `${f.kind === 'pdf' ? 'pdf' : 'imagen'}/${f.rel}`,
+        subtitle: [f.dir === '.' ? 'raíz del vault' : f.dir, formatBytes(f.size)]
+          .filter(Boolean)
+          .join(' · '),
+      }))
+    }
 
     const q = query.trim()
     if (!q) {
@@ -247,7 +281,7 @@ export default function Search({
       route: `nota/${r.rel}`,
       subtitle: r.dir === '.' ? 'raíz del vault' : r.dir,
     }))
-  }, [mode, paths, query, results, recents, textResults])
+  }, [mode, paths, mediaResults, query, results, recents, textResults])
 
   const selectedReplaceCount = replaceFiles
     .filter((item) => selectedFiles.has(item.rel))
@@ -344,9 +378,11 @@ export default function Search({
                 ? 'Buscar una nota por nombre o ruta…'
                 : mode === 'paths'
                   ? 'Buscar carpetas, PDF e imágenes del vault…'
-                  : mode === 'text'
-                    ? 'Buscar texto dentro de todas las notas con ripgrep…'
-                    : 'Texto que se reemplazará en las notas…'
+                  : mode === 'media'
+                    ? 'Buscar imágenes o PDFs por nombre o ruta…'
+                    : mode === 'text'
+                      ? 'Buscar texto dentro de todas las notas con ripgrep…'
+                      : 'Texto que se reemplazará en las notas…'
             }
             className="min-w-0 flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-white/30"
             style={{ userSelect: 'text' }}
@@ -417,6 +453,12 @@ export default function Search({
             </p>
           )}
 
+          {mode === 'media' && !q && (
+            <p className="px-3 py-10 text-center text-[12px] text-white/35">
+              Escribe el nombre o la ruta de una imagen o un PDF.
+            </p>
+          )}
+
           {error && !busy && (
             <p className="px-3 py-8 text-center text-[12px] text-red-300/80">{error}</p>
           )}
@@ -431,7 +473,9 @@ export default function Search({
                 ? `Nada coincide con «${q}».`
                 : mode === 'paths'
                   ? `Ninguna carpeta o archivo coincide con «${q}».`
-                  : `ripgrep no encontró «${q}» en las notas.`}
+                  : mode === 'media'
+                    ? `Ninguna imagen o PDF coincide con «${q}».`
+                    : `ripgrep no encontró «${q}» en las notas.`}
             </p>
           )}
 
@@ -461,7 +505,7 @@ export default function Search({
                         {highlight(hit.name, q)}
                       </p>
                       <span className="shrink-0 text-[9.5px] text-white/30">
-                        {mode === 'paths'
+                        {mode === 'paths' || mode === 'media'
                           ? kindLabel(hit.kind)
                           : hit.kind === 'text'
                             ? `línea ${hit.line}`
@@ -557,11 +601,13 @@ export default function Search({
                 ? `${selectedFiles.size} notas · ${selectedReplaceCount} reemplazos`
               : mode === 'paths' && !q
                 ? `${list.length} carpeta${list.length === 1 ? '' : 's'}`
-                : mode === 'notes' && !q
-                  ? `${list.length} reciente${list.length === 1 ? '' : 's'}`
-                  : mode === 'text' && q.length < 2
-                    ? 'Escribe al menos 2 caracteres'
-                  : `${list.length} resultado${list.length === 1 ? '' : 's'}`}
+                : mode === 'media' && !q
+                  ? 'Escribe para buscar imágenes o PDFs'
+                  : mode === 'notes' && !q
+                    ? `${list.length} reciente${list.length === 1 ? '' : 's'}`
+                    : mode === 'text' && q.length < 2
+                      ? 'Escribe al menos 2 caracteres'
+                      : `${list.length} resultado${list.length === 1 ? '' : 's'}`}
           </span>
           {mode === 'replace' ? (
             <div className="flex items-center gap-2">
