@@ -118,6 +118,7 @@ export default function App() {
   const [bookmarks, setBookmarks] = useState([])
   const [focusMode, setFocusMode] = useState(false)
   const [scrollRequest, setScrollRequest] = useState(null)
+  const [pdfPageRequest, setPdfPageRequest] = useState(null)
   const [noteFindRequest, setNoteFindRequest] = useState(null)
   const [noteFindOpen, setNoteFindOpen] = useState(false)
   const [presentationOpen, setPresentationOpen] = useState(false)
@@ -131,25 +132,31 @@ export default function App() {
     window.aether?.settings?.setBookmarks?.(value)?.catch?.(() => {})
   }, [])
 
-  // Toma la posición actual del lector. Si aún no hay nota montada devuelve
-  // null y la paleta muestra el aviso sin escribir nada.
-  const addBookmark = useCallback(() => {
-    const position = readReadingPosition()
+  // Toma la posición actual del lector. Si aún no hay nota o PDF montado
+  // devuelve null y la paleta muestra el aviso sin escribir nada.
+  const addBookmark = useCallback(async () => {
+    const position = await readReadingPosition()
     if (!position?.rel) return null
     const now = Date.now()
     const id = globalThis.crypto?.randomUUID?.() || `${now}-${Math.random().toString(36).slice(2, 8)}`
+    const page = Number.isInteger(position.page) && position.page > 0 ? position.page : 0
     const entry = {
       id,
       rel: position.rel,
       title: position.title || '',
-      heading: position.heading || '',
-      scroll: Math.max(0, Math.round(position.scroll || 0)),
+      heading: page ? '' : position.heading || '',
+      scroll: page ? 0 : Math.max(0, Math.round(position.scroll || 0)),
       createdAt: now,
     }
+    if (page) entry.page = page
     const next = [
       entry,
       ...bookmarksRef.current.filter(
-        (item) => !(item.rel === entry.rel && Math.abs((item.scroll || 0) - entry.scroll) < 40),
+        (item) =>
+          !(
+            item.rel === entry.rel &&
+            (page ? item.page === page : Math.abs((item.scroll || 0) - entry.scroll) < 40)
+          ),
       ),
     ].slice(0, 500)
     persistBookmarks(next)
@@ -317,11 +324,22 @@ export default function App() {
   const openBookmark = useCallback(
     (bookmark) => {
       if (!bookmark?.rel) return
+      if (Number.isInteger(bookmark.page) && bookmark.page > 0) {
+        navigate(`pdf/${bookmark.rel}`)
+        setPdfPageRequest({ rel: bookmark.rel, page: bookmark.page, nonce: Date.now() })
+        return
+      }
       navigate(`nota/${bookmark.rel}`)
       setScrollRequest({ ...bookmark, nonce: Date.now() })
     },
     [navigate],
   )
+
+  useEffect(() => {
+    if (pdfPageRequest && !(route.view === 'pdf' && route.path === pdfPageRequest.rel)) {
+      setPdfPageRequest(null)
+    }
+  }, [route, pdfPageRequest])
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash())
@@ -668,7 +686,15 @@ export default function App() {
   const focusActive = noteMode && focusMode
 
   const screen = (() => {
-    if (route.view === 'pdf') return <Pdf rel={route.path} onNavigate={navigate} />
+    if (route.view === 'pdf') {
+      return (
+        <Pdf
+          rel={route.path}
+          pageRequest={pdfPageRequest?.rel === route.path ? pdfPageRequest : null}
+          onNavigate={navigate}
+        />
+      )
+    }
     if (route.view === 'image') {
       return (
         <ImageViewer
@@ -861,6 +887,7 @@ export default function App() {
             open
             onClose={() => setCommandsOpen(false)}
             currentNote={noteRel}
+            currentPdf={route.view === 'pdf' ? route.path : null}
             bookmarks={bookmarks}
             onAddBookmark={addBookmark}
             onOpenBookmark={openBookmark}

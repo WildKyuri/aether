@@ -110,6 +110,9 @@ contextBridge.exposeInMainWorld('aether', {
     createNote: (folder, name) => ipcRenderer.invoke('commands:create-note', folder, name),
     trashFile: (rel) => ipcRenderer.invoke('commands:trash-file', rel),
   },
+  pdf: {
+    currentPage: () => ipcRenderer.invoke('pdf:current-page'),
+  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     setShortcuts: (shortcuts) => ipcRenderer.invoke('settings:set-shortcuts', shortcuts),

@@ -73,8 +73,9 @@ function writeAppearancePrefs(input) {
   return next
 }
 
-// Marcadores de lectura: nota, encabezado visible y desplazamiento en píxeles.
-// Se guardan en `bookmarks` de aether.json, aparte de atajos y apariencia.
+// Marcadores de lectura: nota o PDF, encabezado o página y desplazamiento en
+// píxeles. Se guardan en `bookmarks` de aether.json, aparte de atajos y
+// apariencia.
 function sanitizeBookmarks(input) {
   if (!Array.isArray(input)) return []
   const clean = []
@@ -84,7 +85,8 @@ function sanitizeBookmarks(input) {
     if (!rel || rel.length > 400 || rel.includes('\0')) continue
     const scroll = Number(item.scroll)
     const createdAt = Number(item.createdAt)
-    clean.push({
+    const page = Number(item.page)
+    const entry = {
       id:
         typeof item.id === 'string' && item.id.trim()
           ? item.id.trim().slice(0, 64)
@@ -94,7 +96,9 @@ function sanitizeBookmarks(input) {
       heading: typeof item.heading === 'string' ? item.heading.slice(0, 200) : '',
       scroll: Number.isFinite(scroll) && scroll > 0 ? Math.round(scroll) : 0,
       createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
-    })
+    }
+    if (Number.isInteger(page) && page > 0) entry.page = page
+    clean.push(entry)
   }
   return clean
 }
@@ -874,6 +878,7 @@ function registerIpc() {
     ok: true,
     appearance: writeAppearancePrefs(prefs),
   }))
+  ipcMain.handle('pdf:current-page', () => readPdfPage())
   ipcMain.handle('settings:set-bookmarks', (_e, bookmarks) => ({
     ok: true,
     bookmarks: writeBookmarkPrefs(bookmarks),
@@ -920,6 +925,44 @@ async function sweepTasks() {
     console.error('Limpieza de tareas:', error.message)
     return { removed: 0, changed: false, retry: false }
   }
+}
+
+// El visor nativo de Chromium vive en una extensión interna con origen propio.
+// Su barra muestra la página visible en `input#pageSelector`, dentro de shadow
+// DOM; leerla evita sustituir el visor para conocer la posición actual.
+function findPdfViewerFrame(frame) {
+  if (frame.url?.startsWith('chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/')) {
+    return frame
+  }
+  for (const child of frame.frames || []) {
+    const found = findPdfViewerFrame(child)
+    if (found) return found
+  }
+  return null
+}
+
+function readPdfPage() {
+  if (!win || win.isDestroyed()) return null
+  const frame = findPdfViewerFrame(win.webContents.mainFrame)
+  if (!frame) return null
+  return frame
+    .executeJavaScript(`(() => {
+      const find = (root) => {
+        const input = root.querySelector?.('input#pageSelector')
+        if (input) return input
+        for (const el of root.querySelectorAll?.('*') || []) {
+          if (el.shadowRoot) {
+            const found = find(el.shadowRoot)
+            if (found) return found
+          }
+        }
+        return null
+      }
+      const page = Number(find(document)?.value)
+      return Number.isInteger(page) && page > 0 ? page : null
+    })()`)
+    .then((page) => (Number.isInteger(page) && page > 0 ? page : null))
+    .catch(() => null)
 }
 
 let watchTimer

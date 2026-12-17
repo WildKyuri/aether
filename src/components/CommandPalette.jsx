@@ -70,16 +70,16 @@ const ACTIONS = [
   {
     id: 'bookmark-add',
     label: 'Añadir un marcador en la posición actual',
-    detail: 'Guarda la nota, el encabezado y el desplazamiento de lectura',
+    detail: 'Guarda la nota o el PDF y su posición de lectura',
     icon: BookmarkPlus,
     current: true,
     operation: 'bookmark-add',
-    keywords: 'marcador bookmark guardar posicion lectura',
+    keywords: 'marcador bookmark guardar posicion lectura pdf pagina',
   },
   {
     id: 'bookmark-open',
     label: 'Abrir un marcador',
-    detail: 'Salta a la nota y a la posición guardada',
+    detail: 'Salta a la nota o PDF y a la posición guardada',
     icon: Bookmark,
     mode: 'bookmarks',
     operation: 'bookmark-open',
@@ -174,6 +174,7 @@ export default function CommandPalette({
   open,
   onClose,
   currentNote,
+  currentPdf,
   onOpenNote,
   bookmarks = [],
   onAddBookmark,
@@ -230,7 +231,7 @@ export default function CommandPalette({
     const q = query.trim().toLocaleLowerCase('es')
     if (!q) return bookmarks
     return bookmarks.filter((bookmark) =>
-      `${bookmark.title || ''} ${bookmark.heading || ''} ${bookmark.rel}`
+      `${bookmark.title || ''} ${bookmark.heading || ''} ${bookmark.page ? `página ${bookmark.page}` : ''} ${bookmark.rel}`
         .toLocaleLowerCase('es')
         .includes(q),
     )
@@ -308,7 +309,7 @@ export default function CommandPalette({
 
   const runOnNote = useCallback(
     async (action, rel) => {
-      if (!rel) {
+      if (!rel && action !== 'bookmark-add') {
         setMessage({ type: 'error', text: 'Abre o elige una nota primero.' })
         return
       }
@@ -316,12 +317,12 @@ export default function CommandPalette({
       setMessage(null)
       try {
         if (action === 'bookmark-add') {
-          const entry = onAddBookmark?.()
-          if (!entry) throw new Error('Abre una nota y desplázate antes de crear el marcador.')
+          const entry = await onAddBookmark?.()
+          if (!entry) throw new Error('Abre una nota o un PDF y espera a que cargue antes de crear el marcador.')
           setMessage({
             type: 'ok',
             text: `Marcador guardado: ${entry.title || noteName(entry.rel)}${
-              entry.heading ? ` · ${entry.heading}` : ''
+              entry.page ? ` · página ${entry.page}` : entry.heading ? ` · ${entry.heading}` : ''
             }`,
           })
         } else if (action === 'copy') {
@@ -357,7 +358,11 @@ export default function CommandPalette({
   const chooseCommand = useCallback(
     (command) => {
       if (!command || busy) return
-      if (command.current && !currentNote) {
+      if (
+        command.current &&
+        !currentNote &&
+        !(command.operation === 'bookmark-add' && currentPdf)
+      ) {
         setMessage({ type: 'error', text: 'Esta acción necesita una nota abierta.' })
         return
       }
@@ -386,7 +391,7 @@ export default function CommandPalette({
       }
       runOnNote(command.operation, currentNote)
     },
-    [busy, currentNote, onNavigate, runOnNote],
+    [busy, currentNote, currentPdf, onNavigate, runOnNote],
   )
 
   const createNote = useCallback(async () => {
@@ -737,7 +742,11 @@ export default function CommandPalette({
                     : mode === 'delete'
                       ? Trash2
                       : FileText
-            const disabled = mode === 'commands' && item.current && !currentNote
+            const disabled =
+              mode === 'commands' &&
+              item.current &&
+              !currentNote &&
+              !(item.operation === 'bookmark-add' && currentPdf)
             return (
               <button
                 key={mode === 'commands' || mode === 'bookmarks' ? item.id : item.rel}
@@ -767,7 +776,9 @@ export default function CommandPalette({
                         ? 'Necesita una nota abierta'
                         : item.detail
                       : mode === 'bookmarks'
-                        ? [item.heading, item.rel].filter(Boolean).join(' · ')
+                        ? [item.page ? `Página ${item.page}` : item.heading, item.rel]
+                            .filter(Boolean)
+                            .join(' · ')
                          : mode === 'folders' || mode === 'entries'
                            ? item.rel === '.' ? 'Raíz del vault' : item.rel
                           : item.dir === '.'

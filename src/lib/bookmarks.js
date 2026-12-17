@@ -1,5 +1,5 @@
-// Posición de lectura de la nota abierta. `Note.jsx` registra una función que
-// lee el DOM en el momento de crear el marcador; la paleta la consulta sin
+// Posición de lectura de la nota o PDF abierto. `Note.jsx` y `Pdf.jsx`
+// registran una función que lee el estado actual; la paleta la consulta sin
 // necesitar props ni estado compartido.
 
 let provider = null
@@ -11,10 +11,10 @@ export function registerReadingPosition(read) {
   }
 }
 
-export function readReadingPosition() {
+export async function readReadingPosition() {
   if (!provider) return null
   try {
-    return provider()
+    return await provider()
   } catch {
     return null
   }

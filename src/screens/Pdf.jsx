@@ -1,18 +1,35 @@
+import { useEffect } from 'react'
 import { ArrowLeft, ExternalLink, FileText, FolderOpen } from 'lucide-react'
 import { assetUrl, vault } from '../lib/api'
+import { registerReadingPosition } from '../lib/bookmarks'
 
 /*
  * Visor de PDF. El render corre a cargo del visor nativo de Chromium dentro
  * del iframe: trae miniaturas, zoom, búsqueda y paginación sin plugins.
- * `#view=FitH` abre el documento ajustado al ancho disponible.
+ * `#view=FitH` abre el documento ajustado al ancho disponible y `#page=N`
+ * restaura la página de un marcador.
  */
 const nameOf = (rel = '') => rel.split('/').pop() || rel
 const dirOf = (rel = '') => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '.')
 
-export default function Pdf({ rel, onNavigate }) {
+export default function Pdf({ rel, onNavigate, pageRequest }) {
   const name = nameOf(rel)
   const dir = dirOf(rel)
   const back = () => onNavigate(dir === '.' ? 'inicio' : `carpeta/${dir}`)
+  const page = Number.isInteger(pageRequest?.page) && pageRequest.page > 0 ? pageRequest.page : 0
+  const fragment = `${page ? `page=${page}&` : ''}view=FitH`
+
+  // El visor nativo guarda la página visible en la barra de la extensión;
+  // el proceso principal la lee y la devuelve aquí para los marcadores.
+  useEffect(
+    () =>
+      registerReadingPosition(async () => {
+        const current = await window.aether?.pdf?.currentPage?.()
+        if (!Number.isInteger(current) || current < 1) return null
+        return { rel, title: name, page: current }
+      }),
+    [name, rel],
+  )
 
   return (
     <main className="relative z-10 flex min-h-0 flex-1 flex-col px-[5.5%] pb-[112px] pt-1">
@@ -54,8 +71,8 @@ export default function Pdf({ rel, onNavigate }) {
 
         <div className="relative min-h-0 flex-1 bg-[#202124]">
           <iframe
-            key={rel}
-            src={`${assetUrl(rel)}#view=FitH`}
+            key={`${rel}:${pageRequest?.nonce ?? 0}`}
+            src={`${assetUrl(rel)}#${fragment}`}
             title={name}
             className="h-full w-full border-0"
           />
