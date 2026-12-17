@@ -60,6 +60,7 @@ function sanitizeAppearance(input) {
   return {
     carouselAutoplay: input?.carouselAutoplay === true,
     transparency: input?.transparency !== false,
+    pdfDark: input?.pdfDark === true,
   }
 }
 
@@ -879,6 +880,7 @@ function registerIpc() {
     appearance: writeAppearancePrefs(prefs),
   }))
   ipcMain.handle('pdf:current-page', () => readPdfPage())
+  ipcMain.handle('pdf:set-dark', (_e, enabled) => setPdfDark(enabled === true))
   ipcMain.handle('settings:set-bookmarks', (_e, bookmarks) => ({
     ok: true,
     bookmarks: writeBookmarkPrefs(bookmarks),
@@ -963,6 +965,74 @@ function readPdfPage() {
     })()`)
     .then((page) => (Number.isInteger(page) && page > 0 ? page : null))
     .catch(() => null)
+}
+
+let pdfDarkSeq = 0
+
+function applyPdfDark(frame, dark) {
+  const script = `(() => {
+    const viewer = document.querySelector('pdf-viewer')
+    const root = viewer?.shadowRoot
+    const plugin = root?.querySelector('embed#plugin')
+    const controller = viewer?.pluginController_
+    if (!plugin || !controller?.port_) return false
+    const dark = ${dark}
+    const mainStyle = root.querySelector('#aether-pdf-dark')
+    if (dark === Boolean(mainStyle)) return true
+    if (dark) {
+      const style = document.createElement('style')
+      style.id = 'aether-pdf-dark'
+      style.textContent = 'embed#plugin { filter: invert(1) hue-rotate(180deg); }'
+      root.appendChild(style)
+    } else {
+      mainStyle.remove()
+    }
+
+    viewer.aetherPdfObserver?.disconnect()
+    const observed = new WeakSet()
+    const observer = dark ? new MutationObserver(syncThumbnails) : null
+    viewer.aetherPdfObserver = observer
+    function syncThumbnails() {
+      const sidenav = root.querySelector('viewer-pdf-sidenav')?.shadowRoot
+      const bar = sidenav?.querySelector('viewer-thumbnail-bar')?.shadowRoot
+      for (const scope of [root, sidenav, bar]) {
+        if (observer && scope && !observed.has(scope)) {
+          observed.add(scope)
+          observer.observe(scope, { childList: true, subtree: true })
+        }
+      }
+      for (const thumbnail of bar?.querySelectorAll('viewer-thumbnail') ?? []) {
+        const scope = thumbnail.shadowRoot
+        if (!scope) continue
+        const current = scope.querySelector('#aether-pdf-dark-thumb')
+        if (!dark) current?.remove()
+        else if (!current) {
+          const style = document.createElement('style')
+          style.id = 'aether-pdf-dark-thumb'
+          style.textContent = '#thumbnail { filter: invert(1) hue-rotate(180deg); }'
+          scope.appendChild(style)
+        }
+      }
+    }
+    syncThumbnails()
+
+    // shortcut: PDFium conserva la sombra anterior hasta que cambia su escala; revisar si Chromium invalida esa caché al cambiar el fondo.
+    controller.setBackgroundColor(dark ? 0xffd7d7d7 : 0xff282828)
+    controller.afterZoom() // Solicita repintado con la posición y el zoom actuales.
+    return true
+  })()`
+  return frame.executeJavaScript(script).then((ok) => ok === true).catch(() => false)
+}
+
+async function setPdfDark(dark) {
+  const seq = ++pdfDarkSeq
+  for (let i = 0; i < 60; i++) {
+    if (seq !== pdfDarkSeq || !win || win.isDestroyed()) return false
+    const frame = findPdfViewerFrame(win.webContents.mainFrame)
+    if (frame && (await applyPdfDark(frame, dark))) return seq === pdfDarkSeq
+    await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+  return false
 }
 
 let watchTimer

@@ -692,6 +692,8 @@ export default function App() {
           rel={route.path}
           pageRequest={pdfPageRequest?.rel === route.path ? pdfPageRequest : null}
           onNavigate={navigate}
+          dark={appearance.pdfDark === true}
+          onDarkChange={(pdfDark) => changeAppearance({ ...appearance, pdfDark })}
         />
       )
     }

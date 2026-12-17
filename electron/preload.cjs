@@ -112,6 +112,7 @@ contextBridge.exposeInMainWorld('aether', {
   },
   pdf: {
     currentPage: () => ipcRenderer.invoke('pdf:current-page'),
+    setDark: (enabled) => ipcRenderer.invoke('pdf:set-dark', enabled),
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),

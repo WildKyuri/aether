@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { ArrowLeft, ExternalLink, FileText, FolderOpen } from 'lucide-react'
+import { useCallback, useEffect } from 'react'
+import { ArrowLeft, ExternalLink, FileText, FolderOpen, Moon, Sun } from 'lucide-react'
 import { assetUrl, vault } from '../lib/api'
 import { registerReadingPosition } from '../lib/bookmarks'
 
@@ -12,12 +12,17 @@ import { registerReadingPosition } from '../lib/bookmarks'
 const nameOf = (rel = '') => rel.split('/').pop() || rel
 const dirOf = (rel = '') => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '.')
 
-export default function Pdf({ rel, onNavigate, pageRequest }) {
+export default function Pdf({ rel, onNavigate, pageRequest, dark = false, onDarkChange }) {
   const name = nameOf(rel)
   const dir = dirOf(rel)
   const back = () => onNavigate(dir === '.' ? 'inicio' : `carpeta/${dir}`)
   const page = Number.isInteger(pageRequest?.page) && pageRequest.page > 0 ? pageRequest.page : 0
   const fragment = `${page ? `page=${page}&` : ''}view=FitH`
+
+  const applyDark = useCallback(() => {
+    window.aether?.pdf?.setDark?.(dark === true)?.catch?.(() => {})
+  }, [dark])
+  useEffect(applyDark, [applyDark])
 
   // El visor nativo guarda la página visible en la barra de la extensión;
   // el proceso principal la lee y la devuelve aquí para los marcadores.
@@ -52,6 +57,19 @@ export default function Pdf({ rel, onNavigate, pageRequest }) {
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <button
+              onClick={() => onDarkChange?.(!dark)}
+              title={dark ? 'Desactivar modo oscuro del PDF' : 'Activar modo oscuro del PDF'}
+              aria-label="Modo oscuro del PDF"
+              aria-pressed={dark}
+              className={`grid h-7 w-7 place-items-center rounded-lg border transition-colors ${
+                dark
+                  ? 'border-accent/40 bg-accent/15 text-accent'
+                  : 'border-white/10 bg-white/[0.05] text-white/65 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {dark ? <Sun size={13} /> : <Moon size={13} />}
+            </button>
+            <button
               onClick={() => vault.openFile?.(rel)?.catch?.(() => {})}
               title="Abrir con la aplicación del sistema"
               className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.05] px-2.5 py-1.5 text-[10.5px] text-white/65 transition-colors hover:bg-white/10 hover:text-white"
@@ -75,6 +93,7 @@ export default function Pdf({ rel, onNavigate, pageRequest }) {
             src={`${assetUrl(rel)}#${fragment}`}
             title={name}
             className="h-full w-full border-0"
+            onLoad={applyDark}
           />
         </div>
       </section>

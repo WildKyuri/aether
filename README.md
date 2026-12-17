@@ -180,6 +180,7 @@ El explorador muestra una sección **Imágenes y PDF** arriba de las notas, con 
 - La flecha del visor y `Esc` vuelven a la carpeta del archivo; si está en la raíz, a Inicio.
 - En el visor de imágenes, `←` `→` cambian de imagen, `+` `-` acercan o alejan y `0` ajusta. El 100 % equivale a ver la imagen completa en la ventana.
 - El PDF se abre ajustado al ancho (`#view=FitH`). No hace falta `plugins: true`: el visor nativo renderiza con la configuración actual de la ventana.
+- El botón de luna/sol del lector y **Configuración → Apariencia y rendimiento → Modo oscuro en PDFs** controlan el mismo ajuste. Invierte las páginas y miniaturas sin modificar el archivo. Está apagado por defecto y se guarda como `appearance.pdfDark` en `~/.config/aether.json`. Al cambiarlo, la sombra del borde puede conservar el color anterior hasta que cambie la escala del visor.
 - La lista `media` sale de `vault.list()`; el índice marca cada archivo con `kind`, `dir`, `mtimeMs` y `size`.
 
 ## Paleta de comandos

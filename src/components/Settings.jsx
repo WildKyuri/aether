@@ -282,6 +282,12 @@ export default function Settings({
                 onAppearanceChange?.({ ...appearance, transparency })
               }
             />
+            <Toggle
+              label="Modo oscuro en PDFs"
+              note="Invierte la página y las miniaturas del visor nativo; también se activa desde el botón del lector."
+              checked={appearance?.pdfDark === true}
+              onChange={(pdfDark) => onAppearanceChange?.({ ...appearance, pdfDark })}
+            />
           </div>
 
           <div className="mb-3 mt-5 flex items-baseline justify-between">

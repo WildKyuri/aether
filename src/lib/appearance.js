@@ -1,6 +1,7 @@
 export const DEFAULT_APPEARANCE = {
   carouselAutoplay: false,
   transparency: true,
+  pdfDark: false,
 }
 
 export function resolveAppearance(value) {
@@ -13,5 +14,7 @@ export function resolveAppearance(value) {
       typeof value?.transparency === 'boolean'
         ? value.transparency
         : DEFAULT_APPEARANCE.transparency,
+    pdfDark:
+      typeof value?.pdfDark === 'boolean' ? value.pdfDark : DEFAULT_APPEARANCE.pdfDark,
   }
 }
