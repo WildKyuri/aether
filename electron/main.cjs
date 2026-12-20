@@ -5,6 +5,7 @@ const path = require('node:path')
 const { Readable } = require('node:stream')
 const vault = require('./vault.cjs')
 const commandActions = require('./command-actions.cjs')
+const manuals = require('./manuals.cjs')
 const { terminalSettings: buildTerminalSettings } = require('./terminal-config.cjs')
 const { createGitWorkspace } = require('./git-workspace.cjs')
 const { createGitHubWorkspace } = require('./github-workspace.cjs')
@@ -110,43 +111,6 @@ function bookmarkPrefs() {
 
 function writeBookmarkPrefs(input) {
   return writeConfig({ bookmarks: sanitizeBookmarks(input) }).bookmarks
-}
-
-// Manuales de la sección Manuales. Son texto propio de Aether, no notas del
-// vault: se guardan en `manuals` de aether.json. `null` significa que la clave
-// no existe y el renderer siembra los manuales por defecto.
-function sanitizeManuals(input) {
-  if (!Array.isArray(input)) return []
-  const clean = []
-  for (const item of input.slice(0, 200)) {
-    if (!item || typeof item !== 'object') continue
-    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 120) : ''
-    if (!title) continue
-    const body = typeof item.body === 'string' ? item.body.slice(0, 20000) : ''
-    const createdAt = Number(item.createdAt)
-    const updatedAt = Number(item.updatedAt)
-    const created = Number.isFinite(createdAt) ? createdAt : Date.now()
-    clean.push({
-      id:
-        typeof item.id === 'string' && item.id.trim()
-          ? item.id.trim().slice(0, 64)
-          : `manual-${Date.now()}-${clean.length}`,
-      title,
-      body,
-      createdAt: created,
-      updatedAt: Number.isFinite(updatedAt) ? updatedAt : created,
-    })
-  }
-  return clean
-}
-
-function manualPrefs() {
-  const value = readConfigFile().manuals
-  return Array.isArray(value) ? sanitizeManuals(value) : null
-}
-
-function writeManualPrefs(input) {
-  return writeConfig({ manuals: sanitizeManuals(input), manualsVersion: 3 }).manuals
 }
 
 // Wayland (Hyprland): usa el backend nativo si el entorno lo ofrece, X11 si no.
@@ -857,8 +821,6 @@ function registerIpc() {
       terminal: terminalPrefs(),
       appearance: appearancePrefs(),
       bookmarks: bookmarkPrefs(),
-      manuals: manualPrefs(),
-      manualsVersion: Number(readConfigFile().manualsVersion) || 0,
       profiles: config.profiles,
       terminalActive: {
         profile: config.profile,
@@ -885,10 +847,28 @@ function registerIpc() {
     ok: true,
     bookmarks: writeBookmarkPrefs(bookmarks),
   }))
-  ipcMain.handle('settings:set-manuals', (_e, manuals) => ({
-    ok: true,
-    manuals: writeManualPrefs(manuals),
-  }))
+  ipcMain.handle('manuals:list', (_e, defaults) => {
+    const config = readConfigFile()
+    const configuredRoot = path.resolve(config.vault || path.join(os.homedir(), 'all-in/obsidian'))
+    const legacy = !config.manualsInVault && vault.ROOT === configuredRoot &&
+      Array.isArray(config.manuals) ? config.manuals : null
+    const initialManuals = Array.isArray(defaults) ? defaults.slice(0, 20) : []
+    const list = manuals.list({ legacy, defaults: initialManuals })
+    // Conserva la clave anterior como respaldo; no vuelve a importarse.
+    if (legacy) writeConfig({ manualsInVault: true })
+    return list
+  })
+  ipcMain.handle('manuals:save', async (_e, draft) => {
+    const id = manuals.save(draft)
+    const rel = `${manuals.FOLDER}/${id}`
+    await vault.update(rel)
+    if (win && !win.isDestroyed()) win.webContents.send('vault:changed', rel)
+    return id
+  })
+  ipcMain.handle('manuals:trash', async (_e, id, revision) => {
+    const { rel } = await manuals.trash(id, revision)
+    if (win && !win.isDestroyed()) win.webContents.send('vault:changed', rel)
+  })
   ipcMain.handle('vault:choose', async () => {
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
       title: 'Elige la carpeta del vault de Obsidian',

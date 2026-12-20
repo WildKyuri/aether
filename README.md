@@ -6,7 +6,7 @@ La app lee el vault como fuente principal de datos: carrusel de carpetas numerad
 
 El watcher solo refresca la interfaz por cambios que Aether consume: Markdown, imágenes, vídeos, PDF y directorios. Archivos auxiliares como `.blackboard` se ignoran para que dibujar en Obsidian no haga parpadear Aether.
 
-El lector renderiza Markdown, callouts, columnas, tablas con la alineación declarada, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`. La sección **Manuales** guarda instructivos propios de Aether —también en `aether.json`— que se crean, editan y eliminan desde la app sin tocar el vault. Se pueden abrir varias instancias a la vez, cada una con su ventana y sus terminales.
+El lector renderiza Markdown, callouts, columnas, tablas con la alineación declarada, fórmulas con KaTeX, TikZ con TikZJax y PlantUML con el jar local (o el servidor configurado). Cada bloque de código tiene un botón para copiar su fuente; también funciona después de renderizar TikZ y PlantUML. `Ctrl+T` abre un selector para leer una segunda nota —también puede ser la misma—: el banner se divide en diagonal y cada columna conserva desplazamiento independiente. Dentro de la división, `s` y luego `h`/`l` cambian de panel y `Ctrl+W` cierra el activo. `Ctrl+Alt+P` o **Presentar** convierte la nota o panel activo en diapositivas; una línea `---` separa cada slide. Flechas, espacio, inicio/fin, pantalla completa y `Esc` controlan la presentación. `Ctrl+Shift+F` entra al modo Focus. `Alt+←` y `Alt+→` recorren el historial general de secciones, carpetas, notas y visores; los botones laterales del mouse hacen lo mismo. `Ctrl+←` y `Ctrl+→` se limitan a las notas visitadas. La paleta de `Ctrl+P` crea marcadores en la posición actual de lectura y permite abrirlos o eliminarlos; se guardan en `~/.config/aether.json`. La sección **Manuales** edita notas Markdown del vault. Se pueden abrir varias instancias a la vez, cada una con su ventana y sus terminales.
 
 Los bloques de código con un lenguaje reconocido (`csharp`, `c#`, `js`, `node`, `python`, `bash`, entre otros) se colorean automáticamente. El botón **Copiar** entrega el mismo texto sin formato. Si el lenguaje se omite o no se reconoce, el bloque se sigue mostrando como texto normal.
 
@@ -81,18 +81,19 @@ npm version patch --no-git-tag-version   # 0.1.9 → 0.1.10
 npm run pack                             # Aether-0.1.10-x86_64.AppImage
 ```
 
-Tus datos quedan fuera del paquete: `~/.config/aether.json` y el vault siguen igual al abrir la versión nueva. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes o manuales en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.
+Tus datos quedan fuera del paquete: la configuración en `~/.config/aether.json` y las notas y manuales en el vault. Se pueden abrir varias instancias al mismo tiempo —no hay bloqueo de instancia única—; cada una tiene su ventana y sus terminales, pero todas comparten `aether.json`, así que evita editar ajustes en dos ventanas a la vez. La instancia abierta sigue con el código con el que se lanzó.
 
 Para el desarrollo diario no hace falta el AppImage: `npm start` compila y abre el código actual, y `npm run dev` recarga con Vite.
 
 ## Manuales
 
-La sección `#manuales` del dock (posición de Ventas y `Ctrl+5`) reúne instructivos propios de Aether, separados del vault. Cada manual tiene título y cuerpo Markdown; el cuerpo se renderiza con el mismo motor que las notas.
+La sección `#manuales` del dock (`Ctrl+5`) reúne los instructivos del vault. El cuerpo se renderiza con el mismo motor que las notas.
 
-- **Nuevo manual**, **Editar** y **Eliminar** —con confirmación— trabajan solo sobre la copia de Aether: no crean, modifican ni borran notas de Obsidian.
-- La primera vez se siembran diez manuales: seis de Aether y cuatro convertidos desde Eww —workspace, Neovim, comandos frecuentes de Linux y directorios de configuración—.
+- **Nuevo manual** y **Editar** escriben las notas del vault. **Eliminar** las mueve a `.trash` después de confirmar, si Obsidian está configurado para usar la papelera local.
+- En un vault sin manuales anteriores se siembran diez instructivos: seis de Aether y cuatro convertidos desde Eww.
 - La sección usa `_assets/aether/covers/instrucciones.jpg` como portada. Los atajos de los cheatsheets conservan keycaps con el estilo de Aether; al editar se pueden crear con `{{key:Ctrl}}`.
-- Se guardan en `manuals` de `~/.config/aether.json`. Si se eliminan todos, la lista queda vacía y no se vuelven a sembrar.
+- Se guardan como archivos `.md` en `_assets/aether/manuales/`, dentro del vault. Puedes editarlos también en Obsidian. Si cambias el título desde Aether, se conserva el nombre del archivo para mantener los enlaces.
+- La primera apertura importa los manuales guardados en `~/.config/aether.json` al vault configurado, conservando su Markdown y dejando allí el JSON anterior como respaldo. Si borras todos los manuales, la lista queda vacía.
 - El filtro de la izquierda busca en el título y el cuerpo. `Esc` cierra el editor o cancela una eliminación sin salir de la sección.
 - La carpeta de Ventas sigue disponible dentro de `Uni`; solo cambió el acceso directo del dock.
 

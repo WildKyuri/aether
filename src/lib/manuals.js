@@ -1,9 +1,6 @@
-// Manuales de Aether. No son notas del vault: viven en `manuals` de
-// ~/.config/aether.json y se editan desde la sección Manuales del dock.
-// Los textos usan Markdown y se renderizan con el mismo motor que las notas.
+// Textos iniciales de Manuales y representación de sus teclas en el lector.
 
 const SEEDED_AT = Date.parse('2026-11-26T12:00:00Z')
-export const MANUALS_VERSION = 3
 
 const keycap = (value) => `{{key:${value}}}`
 const combo = (...keys) => keys.map(keycap).join(' + ')
@@ -49,7 +46,7 @@ function referenceManual(id, title, intro, sections) {
   }
 }
 
-export const EWW_MANUALS = [
+const EWW_MANUALS = [
   shortcutManual(
     'eww-workspace',
     'Atajos del workspace',
@@ -410,16 +407,9 @@ El dock abre una terminal con PTY real en la raíz del vault. Cada nota puede te
     updatedAt: SEEDED_AT,
     body: `\`Ctrl+,\` abre el menú de configuración. Ahí se cambian los atajos, la apariencia, el shell de la terminal y la carpeta del vault.
 
-- Los atajos, la apariencia, los marcadores y estos manuales se guardan en \`~/.config/aether.json\`.
+- Los atajos, la apariencia y los marcadores se guardan en \`~/.config/aether.json\`.
 - **Elegir vault** cambia la carpeta raíz y reinicia Aether.
-- Los manuales se crean, editan y eliminan desde esta sección; no se escriben en el vault.`,
+- Los manuales se guardan como notas Markdown en \`_assets/aether/manuales/\` dentro del vault.`,
   },
   ...EWW_MANUALS,
 ]
-
-export function newManualId() {
-  return (
-    globalThis.crypto?.randomUUID?.() ||
-    `manual-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  )
-}

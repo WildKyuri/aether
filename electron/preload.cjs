@@ -114,12 +114,16 @@ contextBridge.exposeInMainWorld('aether', {
     currentPage: () => ipcRenderer.invoke('pdf:current-page'),
     setDark: (enabled) => ipcRenderer.invoke('pdf:set-dark', enabled),
   },
+  manuals: {
+    list: (defaults) => ipcRenderer.invoke('manuals:list', defaults),
+    save: (draft) => ipcRenderer.invoke('manuals:save', draft),
+    trash: (id, revision) => ipcRenderer.invoke('manuals:trash', id, revision),
+  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     setShortcuts: (shortcuts) => ipcRenderer.invoke('settings:set-shortcuts', shortcuts),
     setTerminal: (prefs) => ipcRenderer.invoke('settings:set-terminal', prefs),
     setAppearance: (prefs) => ipcRenderer.invoke('settings:set-appearance', prefs),
     setBookmarks: (bookmarks) => ipcRenderer.invoke('settings:set-bookmarks', bookmarks),
-    setManuals: (manuals) => ipcRenderer.invoke('settings:set-manuals', manuals),
   },
 })

@@ -3,15 +3,10 @@ import { BookOpen, Check, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import Page from '../components/Page'
 import Banner from '../components/Banner'
 import { Empty, Loading } from '../components/Empty'
-import {
-  DEFAULT_MANUALS,
-  EWW_MANUALS,
-  MANUALS_VERSION,
-  newManualId,
-  renderManualKeycaps,
-} from '../lib/manuals'
+import { DEFAULT_MANUALS, renderManualKeycaps } from '../lib/manuals'
 import { renderMarkdown } from '../lib/markdown'
 import { relativeTime } from '../lib/date'
+import { useVault, useVaultData } from '../lib/vault'
 
 const excerpt = (body = '') =>
   String(body)
@@ -24,7 +19,7 @@ const excerpt = (body = '') =>
     .trim()
     .slice(0, 120)
 
-function ManualEditor({ draft, onCancel, onSave }) {
+function ManualEditor({ draft, onCancel, onSave, busy }) {
   const [title, setTitle] = useState(draft.title || '')
   const [body, setBody] = useState(draft.body || '')
   const titleRef = useRef(null)
@@ -42,14 +37,14 @@ function ManualEditor({ draft, onCancel, onSave }) {
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
-        onCancel()
+        if (!busy) onCancel()
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey) event.stopImmediatePropagation()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onCancel])
+  }, [busy, onCancel])
 
   const save = () => {
     const value = title.trim()
@@ -75,6 +70,7 @@ function ManualEditor({ draft, onCancel, onSave }) {
           <button
             type="button"
             onClick={onCancel}
+            disabled={busy}
             title="Cerrar (Esc)"
             className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-white/45 transition-colors hover:bg-white/[0.08] hover:text-white/80"
           >
@@ -116,7 +112,6 @@ function ManualEditor({ draft, onCancel, onSave }) {
               onChange={(event) => setBody(event.target.value)}
               placeholder="Escribe las instrucciones…"
               spellCheck={false}
-              maxLength={20000}
               className="min-h-[280px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.045] px-3 py-2.5 font-mono text-[12px] leading-relaxed text-white/80 outline-none transition-colors placeholder:text-white/25 focus:border-white/25"
               style={{ userSelect: 'text' }}
             />
@@ -125,12 +120,13 @@ function ManualEditor({ draft, onCancel, onSave }) {
 
         <footer className="flex items-center gap-2 border-t border-white/[0.07] px-5 py-3">
           <span className="text-[10px] text-white/30">
-            Se guarda en ~/.config/aether.json, no en el vault.
+            Se guarda como archivo Markdown en el vault.
           </span>
           <div className="ml-auto flex items-center gap-2">
             <button
               type="button"
               onClick={onCancel}
+              disabled={busy}
               className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] text-white/60 transition-colors hover:bg-white/[0.08] hover:text-white/85"
             >
               Cancelar
@@ -138,7 +134,7 @@ function ManualEditor({ draft, onCancel, onSave }) {
             <button
               type="button"
               onClick={save}
-              disabled={!title.trim()}
+              disabled={!title.trim() || busy}
               className="flex items-center gap-1.5 rounded-xl border border-accent/35 bg-accent/[0.14] px-3 py-1.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/[0.22] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Check size={12} />
@@ -152,73 +148,29 @@ function ManualEditor({ draft, onCancel, onSave }) {
 }
 
 export default function Manuals({ module }) {
-  const [manuals, setManuals] = useState(null)
+  const { assets, notify } = useVault()
+  const backend = window.aether?.manuals
+  const { data: manuals, error: loadError } = useVaultData(() => backend.list(DEFAULT_MANUALS))
   const [selectedId, setSelectedId] = useState(null)
   const [query, setQuery] = useState('')
   const [draft, setDraft] = useState(null)
-  const [confirmId, setConfirmId] = useState(null)
+  const [confirm, setConfirm] = useState(null)
+  const [busy, setBusy] = useState(false)
   const [html, setHtml] = useState('')
   const [renderError, setRenderError] = useState(null)
 
-  useEffect(() => {
-    let alive = true
-    const settings = window.aether?.settings
-    if (!settings?.get) {
-      setManuals(DEFAULT_MANUALS)
-      setSelectedId(DEFAULT_MANUALS[0]?.id ?? null)
-      return undefined
-    }
-    settings
-      .get()
-      .then((data) => {
-        if (!alive) return
-        const storedVersion = Number(data?.manualsVersion) || 0
-        let list = Array.isArray(data?.manuals) ? data.manuals : DEFAULT_MANUALS
-        if (storedVersion < 2) {
-          const known = new Set(list.map((item) => item.id))
-          list = [...list, ...EWW_MANUALS.filter((item) => !known.has(item.id))]
-        }
-        if (storedVersion < 3) {
-          list = list.map((item) =>
-            item.id === 'eww-neovim'
-              ? {
-                  ...item,
-                  body: item.body.replace(
-                    '| {{key:{}} | Símbolo anterior |',
-                    '| {{key:}}} | Símbolo anterior |',
-                  ),
-                }
-              : item,
-          )
-        }
-        if (storedVersion < MANUALS_VERSION) {
-          settings.setManuals?.(list)?.catch?.(() => {})
-        }
-        setManuals(list)
-        setSelectedId((current) => current ?? list[0]?.id ?? null)
-      })
-      .catch(() => {
-        if (!alive) return
-        setManuals(DEFAULT_MANUALS)
-        setSelectedId(DEFAULT_MANUALS[0]?.id ?? null)
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-
   // Esc cancela la confirmación de borrado sin salir de la sección.
   useEffect(() => {
-    if (!confirmId) return undefined
+    if (!confirm) return undefined
     const onKey = (event) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopImmediatePropagation()
-      setConfirmId(null)
+      if (!busy) setConfirm(null)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [confirmId])
+  }, [busy, confirm])
 
   const visible = useMemo(() => {
     const list = manuals || []
@@ -244,7 +196,7 @@ export default function Manuals({ module }) {
     const controller = new AbortController()
     setHtml('')
     setRenderError(null)
-    renderMarkdown(renderManualKeycaps(selected.body), null, { signal: controller.signal })
+    renderMarkdown(renderManualKeycaps(selected.body), assets, { signal: controller.signal })
       .then((value) => {
         if (!controller.signal.aborted) setHtml(value)
       })
@@ -252,53 +204,52 @@ export default function Manuals({ module }) {
         if (error?.name !== 'AbortError' && !controller.signal.aborted) setRenderError(error)
       })
     return () => controller.abort()
-  }, [selected?.id, selected?.body])
+  }, [selected?.id, selected?.body, assets])
 
-  const persist = (next) => {
-    setManuals(next)
-    window.aether?.settings?.setManuals?.(next)?.catch?.(() => {})
-  }
-
-  const saveDraft = ({ title, body }) => {
-    if (!manuals) return
-    const now = Date.now()
-    if (draft?.id) {
-      persist(
-        manuals.map((item) =>
-          item.id === draft.id ? { ...item, title, body, updatedAt: now } : item,
-        ),
-      )
-    } else {
-      const entry = { id: newManualId(), title, body, createdAt: now, updatedAt: now }
-      persist([entry, ...manuals])
-      setSelectedId(entry.id)
+  const saveDraft = async ({ title, body }) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      const id = await backend.save({ id: draft.id, revision: draft.revision, title, body })
+      setSelectedId(id)
+      setDraft(null)
+    } catch (error) {
+      notify(error.message, 'error')
+    } finally {
+      setBusy(false)
     }
-    setDraft(null)
   }
 
-  const remove = (id) => {
-    if (!manuals) return
-    const next = manuals.filter((item) => item.id !== id)
-    persist(next)
-    setConfirmId(null)
-    if (selectedId === id) setSelectedId(next[0]?.id ?? null)
+  const remove = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await backend.trash(confirm.id, confirm.revision)
+      if (selectedId === confirm.id) setSelectedId(null)
+    } catch (error) {
+      notify(error.message, 'error')
+    } finally {
+      setConfirm(null)
+      setBusy(false)
+    }
   }
 
   return (
     <Page>
       <Banner
         module={module}
-        eyebrow="Instructivos · fuera del vault"
+        eyebrow="Instructivos · vault de Obsidian"
         title="Manuales"
         subtitle={
           manuals
-            ? `${manuals.length} ${manuals.length === 1 ? 'manual' : 'manuales'} · se guardan en ~/.config/aether.json`
+            ? `${manuals.length} ${manuals.length === 1 ? 'manual' : 'manuales'}`
             : undefined
         }
         actions={
           <button
             type="button"
             onClick={() => setDraft({ id: null, title: '', body: '' })}
+            disabled={!manuals || busy}
             className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.08] px-3 py-1.5 text-[11px] font-semibold text-white/80 transition-colors hover:bg-white/[0.14] hover:text-white"
           >
             <Plus size={12} />
@@ -326,7 +277,9 @@ export default function Manuals({ module }) {
           </div>
 
           <div className="max-h-[46vh] overflow-y-auto p-2 lg:max-h-[calc(100vh-370px)]">
-            {manuals === null ? (
+            {loadError ? (
+              <Empty>No se pudieron leer los manuales: {loadError.message}</Empty>
+            ) : manuals === null ? (
               <Loading label="Leyendo manuales…" />
             ) : visible.length === 0 ? (
               <p className="px-3 py-6 text-center text-[11px] text-white/35">
@@ -341,7 +294,7 @@ export default function Manuals({ module }) {
                     key={item.id}
                     onClick={() => {
                       setSelectedId(item.id)
-                      setConfirmId(null)
+                      setConfirm(null)
                     }}
                     className={`mb-1 flex w-full items-start gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors last:mb-0 ${
                       active
@@ -375,7 +328,7 @@ export default function Manuals({ module }) {
             <span className="text-[9.5px] uppercase tracking-[0.14em] text-white/30">
               {visible.length} de {manuals?.length ?? 0}
             </span>
-            <span className="text-[9.5px] text-white/25">aether.json</span>
+            <span className="text-[9.5px] text-white/25">Markdown</span>
           </footer>
         </aside>
 
@@ -400,32 +353,29 @@ export default function Manuals({ module }) {
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      setDraft({
-                        id: selected.id,
-                        title: selected.title,
-                        body: selected.body,
-                      })
-                    }
+                    onClick={() => setDraft(selected)}
+                    disabled={busy}
                     className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[11px] text-white/65 transition-colors hover:bg-white/[0.1] hover:text-white/90"
                   >
                     <Pencil size={11} />
                     Editar
                   </button>
 
-                  {confirmId === selected.id ? (
+                  {confirm?.id === selected.id ? (
                     <span className="flex items-center gap-1 rounded-xl border border-red-400/30 bg-red-400/[0.08] px-1.5 py-1">
-                      <span className="px-1 text-[10.5px] text-red-200/80">¿Eliminar?</span>
+                      <span className="px-1 text-[10.5px] text-red-200/80">¿Mover a la papelera?</span>
                       <button
                         type="button"
-                        onClick={() => remove(selected.id)}
+                        onClick={remove}
+                        disabled={busy}
                         className="rounded-lg bg-red-400/20 px-2 py-1 text-[10.5px] font-semibold text-red-100 transition-colors hover:bg-red-400/30"
                       >
                         Sí
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmId(null)}
+                        onClick={() => setConfirm(null)}
+                        disabled={busy}
                         className="rounded-lg px-2 py-1 text-[10.5px] text-white/55 transition-colors hover:bg-white/10 hover:text-white/80"
                       >
                         No
@@ -434,7 +384,8 @@ export default function Manuals({ module }) {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setConfirmId(selected.id)}
+                      onClick={() => setConfirm(selected)}
+                      disabled={busy}
                       className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-[11px] text-white/55 transition-colors hover:border-red-400/30 hover:bg-red-400/[0.08] hover:text-red-200/85"
                     >
                       <Trash2 size={11} />
@@ -462,7 +413,7 @@ export default function Manuals({ module }) {
           ) : (
             <div className="grid flex-1 place-items-center px-6 py-10">
               <Empty icon={BookOpen}>
-                {manuals === null
+                {loadError ? 'No hay manuales disponibles.' : manuals === null
                   ? 'Leyendo manuales…'
                   : 'No hay manuales. Crea el primero con «Nuevo manual».'}
               </Empty>
@@ -476,6 +427,7 @@ export default function Manuals({ module }) {
           draft={draft}
           onCancel={() => setDraft(null)}
           onSave={saveDraft}
+          busy={busy}
         />
       )}
     </Page>

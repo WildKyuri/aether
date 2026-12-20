@@ -1,6 +1,6 @@
 // Capa de acceso al vault de Obsidian. Todo lo que la interfaz muestra sale de aquí.
-// Solo lectura por defecto; las únicas escrituras son las tareas (Tareas.md)
-// y su estado de completadas (_assets/aether/state/tareas.json).
+// Índice y acceso a notas y tareas. La sección Manuales dispone de su propio
+// almacenamiento Markdown dentro del vault en manuals.cjs.
 
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
