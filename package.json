@@ -31,6 +31,7 @@
     "electron": "^45.2.2",
     "electron-builder": "^26.18.0",
     "framer-motion": "^14.9.1",
+    "highlight.js": "^11.13.0",
     "katex": "^0.16.47",
     "lucide-react": "^1.68.0",
     "marked": "^18.1.3",

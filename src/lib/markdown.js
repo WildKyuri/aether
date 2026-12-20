@@ -316,6 +316,38 @@ function codeBlock(pre, code, lang) {
   box.append(toolbar, pre)
 }
 
+async function highlightCodeBlocks(root, signal) {
+  let highlighter
+  let remaining = 48_000
+  for (const code of root.querySelectorAll('.md-codeblock > pre > code')) {
+    const lang = [...code.classList]
+      .find((name) => name.startsWith('language-'))
+      ?.slice('language-'.length)
+      .toLowerCase()
+    if (!lang || code.childElementCount) continue
+    const source = code.textContent
+    // shortcut: limita el análisis en el hilo de la interfaz; subir el límite si se lleva al worker.
+    if (source.length > Math.min(12_000, remaining) || !source.trim()) continue
+    if (!highlighter) {
+      highlighter = (await import('highlight.js/lib/common').catch(() => null))?.default
+      if (signal?.aborted) throw new DOMException('Render cancelado', 'AbortError')
+      if (!highlighter) return
+    }
+    const language = ['node', 'nodejs', 'node.js'].includes(lang) ? 'javascript' : lang
+    if (!highlighter.getLanguage(language)) continue
+    remaining -= source.length
+    const { value } = highlighter.highlight(source, { language })
+    const tokens = DOMPurify.sanitize(value, {
+      ALLOWED_TAGS: ['span'],
+      ALLOWED_ATTR: ['class'],
+      ALLOW_ARIA_ATTR: false,
+      ALLOW_DATA_ATTR: false,
+      RETURN_DOM_FRAGMENT: true,
+    })
+    if (tokens.textContent === source) code.replaceChildren(tokens)
+  }
+}
+
 function diagramBox(lang, source) {
   const box = document.createElement('div')
   box.className = `md-diagram md-diagram-${lang}`
@@ -550,7 +582,7 @@ function applyCornell(root) {
   }
 }
 
-function finalizeMarkdown(html, math, assets, options) {
+async function finalizeMarkdown(html, math, assets, options) {
   const clean = DOMPurify.sanitize(html, {
     ADD_TAGS: ['video', 'source', 'details', 'summary'],
     ADD_ATTR: ['target', 'rel', 'controls', 'muted', 'loop', 'playsinline', 'data-embed', 'data-wikilink', 'data-heading'],
@@ -558,6 +590,7 @@ function finalizeMarkdown(html, math, assets, options) {
   const doc = new DOMParser().parseFromString(`<div id="md-root">${clean}</div>`, 'text/html')
   const root = doc.getElementById('md-root')
   decorate(root, math)
+  await highlightCodeBlocks(root, options.signal)
   if (options.cornell) applyCornell(root)
 
   for (const img of root.querySelectorAll('img')) {

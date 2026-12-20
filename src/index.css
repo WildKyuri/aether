@@ -575,6 +575,34 @@ body {
   background: transparent;
 }
 
+.md-body .md-codeblock :is(.hljs-keyword, .hljs-selector-tag, .hljs-meta) {
+  color: #d3adf7;
+}
+
+.md-body .md-codeblock :is(.hljs-string, .hljs-regexp, .hljs-addition) {
+  color: #ade1a1;
+}
+
+.md-body .md-codeblock :is(.hljs-number, .hljs-literal, .hljs-symbol, .hljs-variable, .hljs-attr) {
+  color: #f2b596;
+}
+
+.md-body .md-codeblock :is(.hljs-title, .hljs-function, .hljs-section) {
+  color: #a5c9ff;
+}
+
+.md-body .md-codeblock :is(.hljs-built_in, .hljs-type, .hljs-name, .hljs-attribute) {
+  color: #8fe0da;
+}
+
+.md-body .md-codeblock :is(.hljs-comment, .hljs-quote) {
+  color: #a1acbd;
+}
+
+.md-body .md-codeblock .hljs-deletion {
+  color: #f6a7b3;
+}
+
 .md-codeblock-toolbar {
   display: flex;
   min-height: 30px;
