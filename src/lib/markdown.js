@@ -1,6 +1,7 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { IMAGE_RE, VIDEO_RE } from './api'
+import { renderSheet } from './sheet'
 
 const esc = (s = '') =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -484,7 +485,16 @@ function decorate(root, math) {
       pre.replaceWith(diagramBox('plantuml', code.textContent))
       continue
     }
-    if (!['dataview', 'functionplot', 'sheet'].includes(lang)) continue
+    if (lang === 'sheet') {
+      const renderInline = (text) =>
+        DOMPurify.sanitize(marked.parseInline(text, { async: false }), {
+          ADD_TAGS: ['video', 'source', 'details', 'summary'],
+          ADD_ATTR: ['target', 'rel', 'controls', 'muted', 'loop', 'playsinline', 'data-embed', 'data-wikilink', 'data-heading'],
+        })
+      pre.replaceWith(renderSheet(code.textContent.replace(/\n+$/, ''), renderInline))
+      continue
+    }
+    if (!['dataview', 'functionplot'].includes(lang)) continue
     const box = document.createElement('div')
     box.className = `md-block md-block-${lang}`
     const label = document.createElement('span')

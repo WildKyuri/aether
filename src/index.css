@@ -1073,6 +1073,39 @@ body {
 }
 
 /* Bloques que Obsidian renderiza y Aether solo anuncia */
+.md-sheet {
+  margin: 0.9em 0;
+}
+
+.md-sheet-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.md-sheet table {
+  width: 100%;
+}
+
+.md-sheet .sheets-hidden-cell {
+  display: none;
+}
+
+.md-sheet .sheets-row-header {
+  font-weight: 600;
+  background-color: rgba(255, 255, 255, 0.055);
+}
+
+.md-sheet-error {
+  color: rgb(255, 100, 100);
+  background-color: rgba(240, 128, 128, 0.2);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .md-block {
   position: relative;
   margin: 0.9em 0;
